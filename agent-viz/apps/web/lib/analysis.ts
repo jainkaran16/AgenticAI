@@ -85,6 +85,18 @@ export function buildExpectedWorkflow(run: RunRow | { run_type: string | null; f
   const presentStepTypes = new Set(steps.map((step) => step.display_step_type));
   const presentTools = new Set(steps.map((step) => step.tool_name).filter(Boolean) as string[]);
   const labelNames = new Set(labels.map((label) => label.label.toLowerCase()));
+  const hasVerification = steps.some((step) =>
+    step.display_step_type === "verification"
+    || step.event_type === "verification"
+    || /verify|check|confirm/i.test(step.text ?? "")
+  );
+  const hasFinalization = steps.some((step) =>
+    step.display_step_type === "final"
+    || step.event_type === "final_outcome"
+    || /final|done|summary|answer/i.test(step.text ?? "")
+  );
+  const hasRetry = steps.some((step) => (step.retry_count ?? 0) > 0);
+  const hasDifficulty = steps.some((step) => step.error_flag) || labelNames.has("early_quit");
   const expectations = [
     {
       key: "reasoning",
@@ -95,28 +107,28 @@ export function buildExpectedWorkflow(run: RunRow | { run_type: string | null; f
     {
       key: "verification",
       label: "Verification checkpoint",
-      status: labelNames.has("missing_verification_step") ? "missing" : steps.some((step) => /verify|check|confirm/i.test(step.text ?? "")) ? "observed" : "weak",
+      status: labelNames.has("missing_verification_step") ? "missing" : hasVerification ? "observed" : "weak",
       detail: labelNames.has("missing_verification_step")
         ? "The annotation layer explicitly flags missing verification."
-        : "Searches for verification language in the run trace.",
+        : hasVerification ? "A verification event appears in the trajectory." : "No explicit verification event is visible.",
     },
     {
       key: "tooling",
       label: "Tool usage breadth",
-      status: presentTools.size >= 2 ? "observed" : presentTools.size === 1 ? "weak" : "missing",
-      detail: presentTools.size >= 2 ? `${presentTools.size} distinct tools were used.` : "Tool coverage is narrow or absent.",
+      status: presentTools.size >= 1 ? "observed" : "missing",
+      detail: presentTools.size >= 1 ? `${presentTools.size} distinct tool${presentTools.size === 1 ? " was" : "s were"} used.` : "No tool use is visible.",
     },
     {
       key: "recovery",
       label: "Recovery / retry behavior",
-      status: steps.some((step) => (step.retry_count ?? 0) > 0) ? "observed" : labelNames.has("early_quit") ? "missing" : "weak",
-      detail: steps.some((step) => (step.retry_count ?? 0) > 0) ? "The agent attempted recovery after difficulty." : "Limited evidence of recovery after difficulty.",
+      status: hasRetry || !hasDifficulty ? "observed" : labelNames.has("early_quit") ? "missing" : "weak",
+      detail: hasRetry ? "The agent attempted recovery after difficulty." : !hasDifficulty ? "No recovery was required for this run." : "Limited evidence of recovery after difficulty.",
     },
     {
       key: "termination",
       label: "Explicit finalization",
-      status: steps.some((step) => /final|done|summary|answer/i.test(step.text ?? "")) ? "observed" : "weak",
-      detail: "Looks for an explicit wrap-up or answer-delivery step.",
+      status: hasFinalization ? "observed" : "weak",
+      detail: hasFinalization ? "An explicit final event appears in the trajectory." : "No explicit wrap-up or answer-delivery event is visible.",
     },
   ];
   return expectations.map((expectation) => ({
@@ -147,8 +159,23 @@ export function buildInterventions(steps: StepRow[], labels: AnnotationRow[]) {
   if (firstError?.tool_name) {
     interventions.push(`Inspect the first failing tool step around ${firstError.tool_name} and verify preconditions before reuse.`);
   }
+  if (labelNames.has("retrieval_gap")) {
+    interventions.push("Inspect the retrieved records: none of the top five matches the benchmark reference label. Check the query and retrieval ranking.");
+  }
+  if (labelNames.has("partial_retrieval_support")) {
+    interventions.push("Compare the retrieved records and the evidence selected by each agent; the top five contain mixed reference labels.");
+  }
+  if (labelNames.has("reference_differs")) {
+    interventions.push("Compare the agents’ proposed diagnoses, cited evidence, and final review decision with the benchmark reference.");
+  }
+  if (labelNames.has("expected_ambiguity_not_escalated") || labelNames.has("reference_difference_not_escalated")) {
+    interventions.push("Inspect the ambiguity assessment and review gate to understand why human review was not requested.");
+  }
+  if (labelNames.has("cautious_review")) {
+    interventions.push("Inspect which review gate requested human review despite a reference match; this can be appropriate caution.");
+  }
   if (interventions.length === 0) {
-    interventions.push("Use the failure-emergence view to inspect the first divergence and identify the next best missing step.");
+    interventions.push(firstError ? "Inspect the recorded execution error and the following recovery steps." : "Inspect the agents’ recorded reports and evidence. No specific concern is recorded for this run.");
   }
   return uniqueSorted(interventions);
 }
@@ -164,8 +191,8 @@ export function buildOutcomeFingerprint(run: RunRow): string {
 
 export function clusterRunsByFingerprint(runs: RunRow[]): FingerprintCluster[] {
   const clusters = new Map<string, { runs: RunRow[]; totalSteps: number }>();
-  for (const run of runs) {
-    const key = buildOutcomeFingerprint(run);
+  for (const run of runs.filter((item) => item.outcome === "fail")) {
+    const key = run.failure_category ?? "unclassified_agent_failure";
     const existing = clusters.get(key);
     if (existing) {
       existing.runs.push(run);
@@ -178,8 +205,8 @@ export function clusterRunsByFingerprint(runs: RunRow[]): FingerprintCluster[] {
     .map(([key, value]) => ({
       key,
       count: value.runs.length,
-      outcome: value.runs[0]?.outcome ?? "unknown",
-      failureCategory: value.runs[0]?.failure_category ?? value.runs[0]?.run_type ?? "untyped",
+      outcome: "fail",
+      failureCategory: value.runs[0]?.failure_category ?? "unclassified_agent_failure",
       avgSteps: Math.round(value.totalSteps / value.runs.length),
       sampleRunId: value.runs[0]?.run_id ?? "",
     }))
@@ -187,7 +214,6 @@ export function clusterRunsByFingerprint(runs: RunRow[]): FingerprintCluster[] {
 }
 
 export function inferStepIntent(step: StepRow): string {
-  if (step.intended_next_action) return step.intended_next_action;
   if (step.inferred_intent) return step.inferred_intent;
   if (step.tool_name) return `Use ${step.tool_name}`;
   if (step.error_flag) return "Recover from failure";
@@ -199,6 +225,7 @@ export function inferStepIntent(step: StepRow): string {
   if (step.display_step_type === "final") return "Finalize answer";
   if (step.display_step_type === "observation") return "Interpret evidence";
   if (step.display_step_type === "action") return "Commit to next action";
+  if (step.intended_next_action) return step.intended_next_action;
   return "Continue run";
 }
 

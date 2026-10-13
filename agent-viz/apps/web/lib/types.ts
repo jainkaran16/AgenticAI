@@ -11,6 +11,8 @@ export interface RunRow {
   error_steps: number;
   tool_call_steps: number;
   distinct_tools: number;
+  distinct_agents: number;
+  distinct_orchestrators: number;
   first_error_step: number | null;
   source: string | null;
   dataset_name: string | null;
@@ -18,6 +20,11 @@ export interface RunRow {
   failure_category: string | null;
   first_failure_event_id: string | null;
   root_cause_event_id: string | null;
+  answer_assessment: string | null;
+  reference_label: string | null;
+  review_requested: boolean | null;
+  confidence: number | null;
+  reasoning_observations: string[];
 }
 
 export interface RunsResponse {
@@ -53,6 +60,7 @@ export interface StepRow {
   inferred_intent: string | null;
   intended_next_action: string | null;
   evidence_summary: string | null;
+  source_details?: Record<string, unknown>;
 }
 
 export interface StepsResponse {
@@ -134,6 +142,9 @@ export interface AnalyticsOverviewResponse {
   total_runs: number;
   total_steps: number;
   outcome_counts: Record<string, number>;
+  assessment_counts: Record<string, number>;
+  reasoning_observations: Array<{ label: string; run_count: number }>;
+  agent_reasoning_signals: Array<{ label: string; run_count: number }>;
   top_failure_labels: Array<{ label: string; run_count: number }>;
   first_failure_step_histogram: Array<{ bucket: string; run_count: number }>;
   retry_prevalence: number;

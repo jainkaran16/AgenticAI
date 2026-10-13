@@ -885,8 +885,8 @@ button:disabled {
 }
 
 .trace-node-verification {
-  background: #fff1f2;
-  border-color: #fecdd3;
+  background: #eef2ff;
+  border-color: #c7d2fe;
 }
 
 .trace-node-recovery {
@@ -1096,7 +1096,7 @@ button:disabled {
 }
 
 .timeline-dot-verification {
-  background: #f43f5e;
+  background: #6366f1;
 }
 
 .timeline-dot-recovery {

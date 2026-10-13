@@ -127,6 +127,15 @@ function runDisplayLabel(runId: string, index: number): string {
   return `Run ${index + 1}: ${runId.replace(/^run_/, "").slice(0, 22)}`;
 }
 
+function runAssessment(run: RunDetail): { assessment: string; reference: string | null; confidence: number | null } {
+  const metadata = typeof run.metadata === "object" && run.metadata !== null ? run.metadata : {};
+  return {
+    assessment: typeof metadata.answer_assessment === "string" ? metadata.answer_assessment.replaceAll("_", " ") : "not evaluated",
+    reference: typeof metadata.reference_label === "string" ? metadata.reference_label : null,
+    confidence: typeof metadata.confidence === "number" ? metadata.confidence : null,
+  };
+}
+
 function finalErrorY(steps: StepRow[], maxErrors: number, height = 184, y0 = 218): number {
   const errors = steps.filter((step) => step.error_flag).length;
   return y0 - (errors / Math.max(maxErrors, 1)) * height;
@@ -429,6 +438,7 @@ export default function ComparePage() {
               {bundles.map((bundle, index) => {
                 const color = RUN_COLORS[index % RUN_COLORS.length];
                 const counts = stepTypeCounts(bundle.steps);
+                const assessment = runAssessment(bundle.run);
                 return (
                   <div key={`summary-${bundle.run.run_id}`} className="compare-run-summary-row" style={{ borderLeftColor: color }}>
                     <strong><span className="run-color-dot" style={{ background: color }} />{runDisplayLabel(bundle.run.run_id, index)}</strong>
@@ -437,6 +447,9 @@ export default function ComparePage() {
                     <span>errors {bundle.steps.filter((step) => step.error_flag).length}</span>
                     <span>tools {counts.tool_call}</span>
                     <span>answers {counts.action}</span>
+                    <span>{assessment.assessment}</span>
+                    {assessment.reference ? <span>reference {assessment.reference}</span> : null}
+                    {assessment.confidence !== null ? <span>confidence {(assessment.confidence * 100).toFixed(1)}%</span> : null}
                   </div>
                 );
               })}

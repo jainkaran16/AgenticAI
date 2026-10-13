@@ -51,6 +51,11 @@ python scripts/ingest_assetops.py
 
 Notes:
 - Default ingest source is `dataset/` (or `Dataset/` fallback) for real OpenClaw session traces.
+- Decision Explorer exports can be placed in `Dataset/decision_explorer_traces.jsonl`;
+  the normal ingestion command recognizes them as `decision_explorer` runs.
+- Live Decision Explorer runs can be posted to `POST /ingest/decision-explorer`.
+  Set `AGENT_VIZ_URL=http://127.0.0.1:8001` in Decision Explorer to send each
+  completed query to this endpoint and refresh the trace database automatically.
 - To ingest synthetic traces instead:
 ```bash
 python data/generate_traces.py --out-dir data/raw/project1_event_runs/generated --manifest-file data/manifests/all_runs_manifest.jsonl --seed 7 --overwrite

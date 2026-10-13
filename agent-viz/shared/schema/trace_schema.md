@@ -2,6 +2,10 @@
 
 This project uses an event-first schema with compatibility layers for existing Week 1-6 UI/API behavior.
 
+Canonical events may come from OpenClaw, generated benchmark traces, or the
+Decision Explorer industrial-diagnostics adapter. Source-specific details stay
+inside `tags` and `payload`, while the fields below remain stable for the UI.
+
 ## Canonical Tables
 
 ### `raw_events`
@@ -54,6 +58,13 @@ Core fields:
 - `started_at`
 - `ended_at`
 - `metadata` (JSON)
+
+For evaluated agent outputs, `metadata` may also contain a neutral answer
+assessment (`matches_reference`, `reference_differs`, or `not_evaluated`), the
+predicted/reference labels, review decision, retrieval metrics, reasoning
+observations, and the run configuration. These fields do not change execution
+`outcome`; a completed trajectory remains successful even when its reference
+answer differs.
 
 ### `derived_steps`
 Event-level step view model for UI and compare flows.
@@ -117,6 +128,9 @@ The ingestion pipeline emits:
 - provided labels from canonical payloads (when available)
 - taxonomy labels from `run_type`
 - heuristic labels with explicit reason payloads
+- assessment labels for reference comparison, kept separate from execution errors
+- observation labels such as `retrieval_gap`, `partial_retrieval_support`,
+  `cautious_review`, and `expected_ambiguity_not_escalated`
 
 ## JSONL Normalized Output
 

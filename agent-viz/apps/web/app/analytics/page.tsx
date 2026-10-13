@@ -29,6 +29,9 @@ import type {
 type CohortFilter =
   | { kind: "label"; value: string }
   | { kind: "gap"; value: string }
+  | { kind: "assessment"; value: string }
+  | { kind: "observation"; value: string }
+  | { kind: "agent_signal"; value: string }
   | { kind: "tool"; value: string }
   | { kind: "outcome"; value: string }
   | null;
@@ -77,7 +80,9 @@ export default function AnalyticsPage() {
       return;
     }
     const params: Parameters<typeof fetchRuns>[0] = { limit: 20, offset: 0, sort_by: "started_at", sort_dir: "desc" };
-    if (cohortFilter.kind === "label" || cohortFilter.kind === "gap") params.label = cohortFilter.value;
+    if (cohortFilter.kind === "label" || cohortFilter.kind === "gap" || cohortFilter.kind === "observation") params.label = cohortFilter.value;
+    if (cohortFilter.kind === "assessment") params.answer_assessment = cohortFilter.value;
+    if (cohortFilter.kind === "agent_signal") params.agent_signal = cohortFilter.value;
     if (cohortFilter.kind === "tool") params.tool = cohortFilter.value;
     if (cohortFilter.kind === "outcome") params.outcome = cohortFilter.value;
     fetchRuns(params)
@@ -94,6 +99,19 @@ export default function AnalyticsPage() {
   const emergenceMatrix = useMemo(() => buildEmergenceMatrix(allRuns), [allRuns]);
   const emergenceMax = useMemo(() => Math.max(...emergenceMatrix.map((item) => item.count), 1), [emergenceMatrix]);
   const scatterPoints = useMemo(() => buildRunScatter(allRuns), [allRuns]);
+  const assessmentSummary = useMemo(
+    () => Object.entries(overview?.assessment_counts ?? {}).map(([label, count]) => ({ label, count })),
+    [overview],
+  );
+  const assessmentMax = useMemo(() => Math.max(...assessmentSummary.map((item) => item.count), 1), [assessmentSummary]);
+  const observationMax = useMemo(
+    () => Math.max(...(overview?.reasoning_observations ?? []).map((item) => item.run_count), 1),
+    [overview],
+  );
+  const agentSignalMax = useMemo(
+    () => Math.max(...(overview?.agent_reasoning_signals ?? []).map((item) => item.run_count), 1),
+    [overview],
+  );
 
   const graphOutcomeTone = (outcome: string) =>
     outcome === "fail" ? "#dc2626" : outcome === "success" ? "#0f766e" : "#64748b";
@@ -246,6 +264,74 @@ export default function AnalyticsPage() {
                     </div>
                   );
                 })}
+              </div>
+            </section>
+          </div>
+
+          <details className="panel" style={{ padding: 14, marginBottom: 12 }} open>
+            <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 18 }}>Agent Reasoning Signals</summary>
+            <p className="subtle">Agent disagreement, evidence warnings, repeated checks, and review escalation. These are review signals, not execution failures.</p>
+            <div className="analytics-grid analytics-grid-compact">
+              {overview.agent_reasoning_signals.map((item) => (
+                <button
+                  key={item.label}
+                  className={`metric-card metric-button ${cohortFilter?.kind === "agent_signal" && cohortFilter.value === item.label ? "button-selected" : ""}`}
+                  onClick={() => toggleCohortFilter({ kind: "agent_signal", value: item.label })}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                    <strong>{normalizeLabel(item.label)}</strong>
+                    <span className="subtle">{item.run_count} runs</span>
+                  </div>
+                  <div className="micro-bar-track" style={{ marginTop: 8 }}>
+                    <div className="micro-bar-fill" style={{ width: `${clampPercent(item.run_count, agentSignalMax)}%`, background: "#2563eb" }} />
+                  </div>
+                </button>
+              ))}
+            </div>
+          </details>
+
+          <div className="analytics-grid analytics-grid-compact" style={{ marginBottom: 12 }}>
+            <section className="panel" style={{ padding: 14 }}>
+              <h2 style={{ marginTop: 0, fontSize: 18 }}>Answer Assessments</h2>
+              <p className="subtle">Benchmark comparison is shown separately from execution status.</p>
+              <div className="analytics-compact-list">
+                {assessmentSummary.map((item) => (
+                  <button
+                    key={item.label}
+                    className={`metric-card metric-button ${cohortFilter?.kind === "assessment" && cohortFilter.value === item.label ? "button-selected" : ""}`}
+                    onClick={() => toggleCohortFilter({ kind: "assessment", value: item.label })}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                      <strong>{normalizeLabel(item.label)}</strong>
+                      <span className="subtle">{item.count} runs</span>
+                    </div>
+                    <div className="micro-bar-track" style={{ marginTop: 8 }}>
+                      <div className="micro-bar-fill" style={{ width: `${clampPercent(item.count, assessmentMax)}%`, background: "#d97706" }} />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="panel" style={{ padding: 14 }}>
+              <h2 style={{ marginTop: 0, fontSize: 18 }}>Reasoning Observations</h2>
+              <p className="subtle">Review signals derived from retrieval, ambiguity, and escalation behavior.</p>
+              <div className="analytics-compact-list">
+                {overview.reasoning_observations.map((item) => (
+                  <button
+                    key={item.label}
+                    className={`metric-card metric-button ${cohortFilter?.kind === "observation" && cohortFilter.value === item.label ? "button-selected" : ""}`}
+                    onClick={() => toggleCohortFilter({ kind: "observation", value: item.label })}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                      <strong>{normalizeLabel(item.label)}</strong>
+                      <span className="subtle">{item.run_count} runs</span>
+                    </div>
+                    <div className="micro-bar-track" style={{ marginTop: 8 }}>
+                      <div className="micro-bar-fill" style={{ width: `${clampPercent(item.run_count, observationMax)}%`, background: "#7c3aed" }} />
+                    </div>
+                  </button>
+                ))}
               </div>
             </section>
           </div>
@@ -445,6 +531,10 @@ export default function AnalyticsPage() {
                     href={
                       cohortFilter.kind === "tool"
                         ? `/?tool=${encodeURIComponent(cohortFilter.value)}`
+                        : cohortFilter.kind === "assessment"
+                          ? `/?answer_assessment=${encodeURIComponent(cohortFilter.value)}`
+                        : cohortFilter.kind === "agent_signal"
+                          ? `/?agent_signal=${encodeURIComponent(cohortFilter.value)}`
                         : cohortFilter.kind === "outcome"
                           ? `/?outcome=${encodeURIComponent(cohortFilter.value)}`
                           : `/?label=${encodeURIComponent(cohortFilter.value)}`

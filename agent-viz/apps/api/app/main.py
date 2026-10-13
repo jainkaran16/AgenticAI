@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import json
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +63,8 @@ from .models import (
 
 app = FastAPI(title="Agent Trace Viz API", version="0.3.0")
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
+DECISION_EXPLORER_LIVE_FILE = PROJECT_ROOT / "Dataset" / "decision_explorer_live.jsonl"
+INGEST_LOCK = threading.Lock()
 
 app.add_middleware(
     CORSMiddleware,
@@ -93,6 +97,8 @@ def list_runs(
     q: str | None = Query(default=None),
     tool: str | None = Query(default=None),
     source: str | None = Query(default="all"),
+    answer_assessment: str | None = Query(default="all"),
+    agent_signal: str | None = Query(default="all"),
     min_steps: int | None = Query(default=None, ge=0),
     max_steps: int | None = Query(default=None, ge=0),
     has_errors: str | None = Query(default="all"),
@@ -112,6 +118,8 @@ def list_runs(
         q=q,
         tool=tool,
         source=source,
+        answer_assessment=answer_assessment,
+        agent_signal=agent_signal,
         min_steps=min_steps,
         max_steps=max_steps,
         has_errors=has_errors,
@@ -388,3 +396,41 @@ def admin_rebuild_derived_data(include_legacy: bool = Query(default=False)) -> d
         raise HTTPException(status_code=500, detail=result)
     clear_cached_queries()
     return result
+
+
+@app.post("/ingest/decision-explorer")
+def ingest_decision_explorer(events: list[dict[str, Any]]) -> dict[str, Any]:
+    """Append one canonical Decision Explorer run and make it visible immediately."""
+    if not events:
+        raise HTTPException(status_code=400, detail="At least one event is required.")
+    run_ids = {str(event.get("run_id", "")).strip() for event in events}
+    if "" in run_ids or len(run_ids) != 1:
+        raise HTTPException(status_code=400, detail="All events must have the same non-empty run_id.")
+    if any(event.get("dataset_name") != "decision_explorer_industrial_diagnostics_v1" for event in events):
+        raise HTTPException(status_code=400, detail="Unexpected Decision Explorer dataset_name.")
+
+    with INGEST_LOCK:
+        DECISION_EXPLORER_LIVE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        run_id = next(iter(run_ids))
+        existing: list[dict[str, Any]] = []
+        if DECISION_EXPLORER_LIVE_FILE.exists():
+            for line in DECISION_EXPLORER_LIVE_FILE.read_text(encoding="utf-8").splitlines():
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(event, dict) and str(event.get("run_id")) != run_id:
+                    existing.append(event)
+        temp_file = DECISION_EXPLORER_LIVE_FILE.with_suffix(".tmp")
+        with temp_file.open("w", encoding="utf-8") as handle:
+            for event in existing:
+                handle.write(json.dumps(event, ensure_ascii=False, default=str) + "\n")
+            for event in events:
+                handle.write(json.dumps(event, ensure_ascii=False, default=str) + "\n")
+        temp_file.replace(DECISION_EXPLORER_LIVE_FILE)
+        result = run_ingest(include_legacy=False)
+        if not result["ok"]:
+            raise HTTPException(status_code=500, detail=result)
+        clear_cached_queries()
+
+    return {"ok": True, "run_id": run_id, "events": len(events)}

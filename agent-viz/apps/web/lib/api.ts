@@ -38,6 +38,8 @@ export async function fetchRuns(params: {
   step_type?: string;
   label?: string;
   source?: string;
+  answer_assessment?: string;
+  agent_signal?: string;
   started_after?: string;
   started_before?: string;
   sort_by?: string;
@@ -51,6 +53,21 @@ export async function fetchRuns(params: {
     throw new Error(`Failed to fetch runs (${res.status})`);
   }
   return (await res.json()) as RunsResponse;
+}
+
+export async function fetchAllRuns(
+  params: Omit<Parameters<typeof fetchRuns>[0], "limit" | "offset">,
+  batchSize = 500,
+): Promise<RunsResponse> {
+  const items: RunsResponse["items"] = [];
+  let total = 0;
+  for (let offset = 0; offset === 0 || offset < total; offset += batchSize) {
+    const page = await fetchRuns({ ...params, limit: batchSize, offset });
+    total = page.total;
+    items.push(...page.items);
+    if (page.items.length === 0) break;
+  }
+  return { total, items };
 }
 
 export async function fetchRun(runId: string): Promise<RunDetail> {

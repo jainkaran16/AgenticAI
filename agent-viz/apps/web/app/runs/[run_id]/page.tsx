@@ -67,7 +67,7 @@ function stepTypeStyle(stepType: string): { background: string; color: string } 
     case "research":
       return { background: "#f3e8ff", color: "#6b21a8" };
     case "verification":
-      return { background: "#fee2e2", color: "#991b1b" };
+      return { background: "#e0e7ff", color: "#3730a3" };
     case "recovery":
       return { background: "#ffedd5", color: "#9a3412" };
     case "final":
@@ -98,6 +98,21 @@ function dedupeAnnotations(items: AnnotationRow[]): AnnotationRow[] {
 
 function annotationLabel(annotation: AnnotationRow) {
   return normalizeLabel(annotation.label);
+}
+
+function humanize(value: string): string {
+  return value.replaceAll("_", " ");
+}
+
+function assessmentStyle(value: string): { background: string; color: string } {
+  if (value === "matches_reference") return { background: "#dcfce7", color: "#166534" };
+  if (value === "reference_differs") return { background: "#fef3c7", color: "#92400e" };
+  return { background: "#e2e8f0", color: "#334155" };
+}
+
+function missingEvidenceIds(step: StepRow): string[] {
+  const missing = step.source_details?.missing_evidence_ids;
+  return Array.isArray(missing) ? missing.filter((id): id is string => typeof id === "string") : [];
 }
 
 function compactStepLabel(step: StepRow): string {
@@ -175,12 +190,26 @@ function RibbonStepCard({
         <div className="analysis-grid">
         <div>
           <strong>Structured fields</strong>
-          <div className="subtle">agent: {step.agent_id ?? "-"} | status: {step.status ?? "-"}</div>
-          <div className="subtle">error type: {step.error_type ?? "-"}</div>
-          <div className="subtle">evidence: {step.evidence_summary ?? "-"}</div>
-          <div className="subtle">next action: {step.intended_next_action ?? "-"}</div>
+          <div className="subtle">agent: {step.agent_id ?? "unattributed runtime"} | status: {step.status ?? "not recorded"}</div>
+          <div className="subtle">error type: {step.error_flag ? step.error_type ?? "unclassified execution error" : "none"}</div>
+          <div className="subtle">evidence: {step.evidence_summary ?? "none recorded"}</div>
+          {step.agent_id === "human_review_coordinator" && !step.source_details?.agent_report ? (
+            <div className="subtle">Coordinator report was not included in this export.</div>
+          ) : null}
+          {missingEvidenceIds(step).length ? (
+            <div className="subtle">Cited evidence without an attached record: {missingEvidenceIds(step).join(", ")}</div>
+          ) : null}
+
+          <div className="subtle">{step.source_details?.intended_next_action ? "intended next action" : "next recorded step"}: {step.intended_next_action ?? "not recorded"}</div>
         </div>
         <div className="ribbon-payload-stack">
+          {step.source_details && Object.entries(step.source_details).filter(([key, value]) => key !== "missing_evidence_ids" && (!Array.isArray(value) || value.length > 0)).map(([key, value]) => (
+            <details key={key}>
+              <summary>{humanize(key)}</summary>
+              <pre className="code-panel code-panel-compact">{JSON.stringify(value, null, 2)}</pre>
+            </details>
+          ))}
+
           {step.tool_input ? (
             <div>
               <strong>Tool input</strong>
@@ -448,6 +477,32 @@ export default function RunDetailPage({ params }: { params: { run_id: string } }
     );
   }
 
+  const metadata = typeof run.metadata === "object" && run.metadata !== null ? run.metadata : {};
+  const answerAssessment = typeof metadata.answer_assessment === "string" ? metadata.answer_assessment : null;
+  const predictedLabel = typeof metadata.predicted_label === "string" ? metadata.predicted_label : run.task_id;
+  const referenceLabel = typeof metadata.reference_label === "string" ? metadata.reference_label : null;
+  const reasoningObservations = Array.isArray(metadata.reasoning_observations)
+    ? metadata.reasoning_observations.filter((item): item is string => typeof item === "string")
+    : [];
+  const confidence = typeof metadata.confidence === "number" ? metadata.confidence : null;
+  const reviewRequested = typeof metadata.review_requested === "boolean" ? metadata.review_requested : null;
+  const retrievalHit = typeof metadata.retrieval_hit_at5 === "boolean" ? metadata.retrieval_hit_at5 : null;
+  const retrievalPrecision = typeof metadata.retrieval_precision_at5 === "number" ? metadata.retrieval_precision_at5 : null;
+  const agentReasoningSteps = steps.filter((step) =>
+    ["diagnostic_expert", "pattern_agent", "aggressive_agent", "verification"].includes(step.agent_id ?? "")
+    && /pass [123]/i.test(step.inferred_intent ?? ""),
+  );
+  const firstPassProposals = agentReasoningSteps.filter((step) =>
+    ["diagnostic_expert", "pattern_agent", "aggressive_agent"].includes(step.agent_id ?? "")
+    && /pass 1/i.test(step.inferred_intent ?? ""),
+  );
+  const hasAgentDisagreement = new Set(firstPassProposals.map((step) => (step.text ?? "").trim().toLowerCase())).size > 1;
+  const hasEvidenceWarning = steps.some((step) =>
+    step.inferred_intent === "assess_evidence_sufficiency" && (step.text ?? "").trim().toLowerCase() !== "sufficient",
+  );
+  const hasRepeatedVerification = steps.some((step) => step.agent_id === "verification" && /pass 2/i.test(step.inferred_intent ?? ""));
+  const hasHumanReviewRequest = steps.some((step) => step.inferred_intent === "REQUIRES_HUMAN_REVIEW");
+
   return (
     <main className="container">
       <div style={{ marginBottom: 12 }}>
@@ -464,24 +519,94 @@ export default function RunDetailPage({ params }: { params: { run_id: string } }
 
       <section className="hero-panel" style={{ marginBottom: 12 }}>
         <div>
-          <p className="eyebrow">Run Diagnosis</p>
+          <p className="eyebrow">Run Analysis</p>
           <h1 className="hero-title" style={{ fontSize: 30 }}>Trace Viewer</h1>
           <p className="hero-copy">
-            Surface where failure emerges, what the agent skipped, and what a reviewer should inspect next.
+            Inspect the agent's steps, tool use, verification, retries, and execution problems.
           </p>
         </div>
         <div className="hero-actions">
           <span className="pill" style={outcomeStyle(run.outcome)}>{run.outcome}</span>
+          <span className="kpi-chip">agents: <strong>{run.distinct_agents}</strong></span>
+          <span className="kpi-chip">orchestrators: <strong>{run.distinct_orchestrators}</strong></span>
           <span className="kpi-chip">steps: <strong>{run.num_steps}</strong></span>
+          <span className="kpi-chip">tool calls: <strong>{run.tool_call_steps}</strong></span>
+          <span className="kpi-chip">distinct tools: <strong>{run.distinct_tools}</strong></span>
           <span className="kpi-chip">filtered: <strong>{stepsTotal}</strong></span>
-          <span className="kpi-chip">errors: <strong>{errorCount}</strong></span>
+          <span className="kpi-chip">execution errors: <strong>{errorCount}</strong></span>
         </div>
       </section>
 
       <section className="panel" style={{ padding: 16, marginBottom: 12 }}>
         <div style={{ color: "#334155", marginBottom: 10 }}>
-          <strong>Task/Scenario:</strong> {run.task_id ?? run.scenario ?? "-"}
+          <strong>Task/Scenario:</strong> {run.scenario ?? "-"}
         </div>
+        <div style={{ color: "#334155", marginBottom: 10 }}>
+          <strong>Agent result:</strong> {run.task_id ?? "-"}
+        </div>
+        {answerAssessment ? (
+          <div className="analysis-grid" style={{ marginBottom: 14 }}>
+            <article className="phase-card">
+              <div className="section-kicker">Answer assessment</div>
+              <div className="header-actions" style={{ marginTop: 8 }}>
+                <span className="pill" style={assessmentStyle(answerAssessment)}>{humanize(answerAssessment)}</span>
+                {reviewRequested !== null ? <span className="kpi-chip">review: {reviewRequested ? "requested" : "not requested"}</span> : null}
+              </div>
+              <div style={{ marginTop: 10 }}><strong>Produced:</strong> {predictedLabel ?? "not recorded"}</div>
+              <div className="subtle"><strong>Reference:</strong> {referenceLabel ?? "not evaluated"}</div>
+              <div className="subtle">
+                confidence: {confidence === null ? "not recorded" : `${(confidence * 100).toFixed(1)}%`}
+              </div>
+            </article>
+            <article className="phase-card">
+              <div className="section-kicker">Reasoning observations</div>
+              <div className="header-actions" style={{ marginTop: 8 }}>
+                {reasoningObservations.length
+                  ? reasoningObservations.map((item) => <span key={item} className="kpi-chip">{humanize(item)}</span>)
+                  : <span className="subtle">No benchmark observation recorded.</span>}
+              </div>
+              <div className="subtle" style={{ marginTop: 10 }}>
+                reference label in top 5 records: {retrievalHit === null ? "not evaluated" : retrievalHit ? "yes" : "no"}
+                {retrievalPrecision === null ? "" : ` | matching records: ${(retrievalPrecision * 100).toFixed(0)}%`}
+              </div>
+            </article>
+          </div>
+        ) : null}
+        {agentReasoningSteps.length ? (
+          <details className="phase-card" style={{ marginBottom: 14 }} open>
+            <summary style={{ cursor: "pointer", fontWeight: 700 }}>Agent reasoning signals</summary>
+            <div className="header-actions" style={{ marginTop: 10 }}>
+              {hasAgentDisagreement ? <span className="kpi-chip">agent disagreement</span> : null}
+              {hasEvidenceWarning ? <span className="kpi-chip">evidence warning</span> : null}
+              {hasRepeatedVerification ? <span className="kpi-chip">repeated verification</span> : null}
+              {hasHumanReviewRequest ? <span className="kpi-chip">human review requested</span> : null}
+              {!hasAgentDisagreement && !hasEvidenceWarning && !hasRepeatedVerification && !hasHumanReviewRequest
+                ? <span className="subtle">No additional reasoning signal recorded.</span>
+                : null}
+            </div>
+            <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+              {agentReasoningSteps.map((step) => (
+                <div key={`${step.step_idx}-${step.agent_id}`} className="moment-card">
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                    <strong>{humanize(step.agent_id ?? "agent")}</strong>
+                    <span className="subtle">{step.inferred_intent?.match(/pass [123]/i)?.[0] ?? "analysis"}</span>
+                  </div>
+                  <div>{step.text || "No proposal recorded."}</div>
+                </div>
+              ))}
+            </div>
+          </details>
+        ) : null}
+        {run.outcome === "fail" ? (
+          <div className="intervention-card" style={{ marginBottom: 12 }}>
+            <strong>Trajectory failure: {run.failure_category ?? "unclassified_agent_failure"}</strong>
+            <div className="subtle" style={{ marginTop: 4 }}>
+              {errorCount === 0
+                ? "The run did not complete successfully, but its trace does not contain an explicit execution-error event."
+                : `The trace also contains ${errorCount} technical execution error${errorCount === 1 ? "" : "s"}.`}
+            </div>
+          </div>
+        ) : null}
         <div className="filter-grid">
           <label>
             Search within run
@@ -505,7 +630,7 @@ export default function RunDetailPage({ params }: { params: { run_id: string } }
           </label>
           <label style={{ display: "flex", alignItems: "end", gap: 8 }}>
             <input type="checkbox" checked={errorOnly} onChange={(e) => setErrorOnly(e.target.checked)} />
-            error steps only
+            execution-error steps only
           </label>
         </div>
         <div className="header-actions" style={{ marginTop: 12 }}>
@@ -619,7 +744,7 @@ export default function RunDetailPage({ params }: { params: { run_id: string } }
           </div>
 
           <div style={{ marginBottom: 12 }}>
-            <strong style={{ fontSize: 13 }}>Failure Overlays</strong>
+            <strong style={{ fontSize: 13 }}>Trajectory Findings</strong>
             <div style={{ marginTop: 6, display: "flex", flexWrap: "wrap", gap: 6 }}>
               {uniqueOverlays.length === 0 ? (
                 <span className="subtle">no labels</span>
@@ -653,7 +778,7 @@ export default function RunDetailPage({ params }: { params: { run_id: string } }
         <section style={{ display: "grid", gap: 12 }}>
           <section className="analysis-grid">
             <article className="panel" style={{ padding: 14 }}>
-              <h2 style={{ marginTop: 0, fontSize: 18 }}>Failure Emergence</h2>
+              <h2 style={{ marginTop: 0, fontSize: 18 }}>{run.outcome === "fail" ? "Failure Emergence" : "Key Trajectory Moments"}</h2>
               <div className="timeline-strip" style={{ marginBottom: 12 }}>
                 <div className="timeline-fill" style={{ width: "100%" }} />
                 {firstErrorStep ? (
@@ -712,7 +837,7 @@ export default function RunDetailPage({ params }: { params: { run_id: string } }
                       <div className="timeline-fill" style={{ width: `${clampPercent(phase.end, Math.max(run.num_steps, 1))}%` }} />
                     </div>
                     <div className="subtle">
-                      step count: {phase.count} | errors: {phase.errorCount} | tools: {phase.tools.join(", ") || "none"}
+                      step count: {phase.count} | execution errors: {phase.errorCount} | tools: {phase.tools.join(", ") || "none"}
                     </div>
                   </div>
                 ))}
@@ -720,7 +845,7 @@ export default function RunDetailPage({ params }: { params: { run_id: string } }
             </article>
 
             <article className="panel" style={{ padding: 14 }}>
-              <h2 style={{ marginTop: 0, fontSize: 18 }}>Likely Interventions</h2>
+              <h2 style={{ marginTop: 0, fontSize: 18 }}>What to inspect next</h2>
               <div style={{ display: "grid", gap: 8 }}>
                 {interventions.map((item) => (
                   <div key={item} className="intervention-card">{item}</div>
@@ -728,7 +853,7 @@ export default function RunDetailPage({ params }: { params: { run_id: string } }
               </div>
               {failureSummary?.summary_text ? (
                 <div style={{ marginTop: 12 }}>
-                  <strong>Failure summary</strong>
+                  <strong>Run summary</strong>
                   <p className="subtle" style={{ marginBottom: 0 }}>{failureSummary.summary_text}</p>
                 </div>
               ) : null}

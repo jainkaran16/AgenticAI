@@ -17,6 +17,8 @@ class RunRow(BaseModel):
     error_steps: int = 0
     tool_call_steps: int = 0
     distinct_tools: int = 0
+    distinct_agents: int = 0
+    distinct_orchestrators: int = 0
     first_error_step: int | None = None
     source: str | None = None
     dataset_name: str | None = None
@@ -24,6 +26,11 @@ class RunRow(BaseModel):
     failure_category: str | None = None
     first_failure_event_id: str | None = None
     root_cause_event_id: str | None = None
+    answer_assessment: str | None = None
+    reference_label: str | None = None
+    review_requested: bool | None = None
+    confidence: float | None = None
+    reasoning_observations: list[str] = Field(default_factory=list)
 
 
 class RunDetail(RunRow):
@@ -54,6 +61,7 @@ class StepRow(BaseModel):
     inferred_intent: str | None = None
     intended_next_action: str | None = None
     evidence_summary: str | None = None
+    source_details: dict[str, Any] = Field(default_factory=dict)
 
 
 class AnnotationRow(BaseModel):
@@ -149,6 +157,9 @@ class AnalyticsOverviewResponse(BaseModel):
     total_runs: int = 0
     total_steps: int = 0
     outcome_counts: dict[str, int] = Field(default_factory=dict)
+    assessment_counts: dict[str, int] = Field(default_factory=dict)
+    reasoning_observations: list[dict[str, Any]] = Field(default_factory=list)
+    agent_reasoning_signals: list[dict[str, Any]] = Field(default_factory=list)
     top_failure_labels: list[dict[str, Any]] = Field(default_factory=list)
     first_failure_step_histogram: list[dict[str, Any]] = Field(default_factory=list)
     retry_prevalence: float = 0.0

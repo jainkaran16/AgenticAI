@@ -10,12 +10,11 @@ import {
 } from "@tanstack/react-table";
 
 import { clampPercent, clusterRunsByFingerprint } from "../lib/analysis";
-import { fetchRuns } from "../lib/api";
+import { fetchAllRuns, fetchRuns } from "../lib/api";
 import type { RunRow } from "../lib/types";
 
 const columnHelper = createColumnHelper<RunRow>();
 const PAGE_SIZE = 20;
-const SUMMARY_LIMIT = 5000;
 
 function parseOptionalNumber(value: string): number | undefined {
   if (!value.trim()) return undefined;
@@ -33,19 +32,23 @@ export default function HomePage() {
   const [q, setQ] = useState("");
   const [tool, setTool] = useState("");
   const [source, setSource] = useState("all");
+  const [answerAssessment, setAnswerAssessment] = useState("all");
+  const [agentSignal, setAgentSignal] = useState("all");
   const [stepType, setStepType] = useState("all");
   const [hasErrors, setHasErrors] = useState("all");
   const [label, setLabel] = useState("");
   const [startedAfter, setStartedAfter] = useState("");
   const [startedBefore, setStartedBefore] = useState("");
-  const [sortBy, setSortBy] = useState("started_at");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [sortBy, setSortBy] = useState("run_id");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [minSteps, setMinSteps] = useState("");
   const [maxSteps, setMaxSteps] = useState("");
   const [minErrorSteps, setMinErrorSteps] = useState("");
   const [maxErrorSteps, setMaxErrorSteps] = useState("");
   const [shareNotice, setShareNotice] = useState("");
   const [pageIndex, setPageIndex] = useState(0);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [filtersInitialized, setFiltersInitialized] = useState(false);
 
   const [rows, setRows] = useState<RunRow[]>([]);
   const [summaryRows, setSummaryRows] = useState<RunRow[]>([]);
@@ -59,20 +62,34 @@ export default function HomePage() {
         header: "Run ID",
         cell: (info) => info.getValue().slice(0, 14),
       }),
-      columnHelper.accessor((row) => row.task_id ?? row.scenario ?? "-", {
+      columnHelper.accessor((row) => row.scenario ?? row.task_id ?? "-", {
         id: "task_or_scenario",
         header: "Task/Scenario",
       }),
       columnHelper.accessor("outcome", {
-        header: "Outcome",
+        header: "Run Status",
       }),
       columnHelper.accessor("source", {
         header: "Source",
         cell: (info) => info.getValue() ?? "-",
       }),
-      columnHelper.accessor((row) => row.failure_category ?? row.run_type ?? "-", {
-        id: "run_type_or_failure",
-        header: "Type/Failure",
+      columnHelper.accessor((row) => row.task_id ?? "-", {
+        id: "agent_result",
+        header: "Agent Result",
+      }),
+      columnHelper.accessor((row) => row.answer_assessment?.replaceAll("_", " ") ?? "not evaluated", {
+        id: "answer_assessment",
+        header: "Answer Assessment",
+      }),
+      columnHelper.accessor((row) => row.outcome === "fail" ? row.failure_category ?? "unclassified_agent_failure" : "-", {
+        id: "failure_family",
+        header: "Failure Family",
+      }),
+      columnHelper.accessor("distinct_agents", {
+        header: "Agents",
+      }),
+      columnHelper.accessor("distinct_orchestrators", {
+        header: "Orchestrators",
       }),
       columnHelper.accessor("num_steps", {
         header: "Steps",
@@ -80,8 +97,11 @@ export default function HomePage() {
       columnHelper.accessor("error_steps", {
         header: "Errors",
       }),
+      columnHelper.accessor("tool_call_steps", {
+        header: "Tool Calls",
+      }),
       columnHelper.accessor("distinct_tools", {
-        header: "Tools",
+        header: "Distinct Tools",
       }),
       columnHelper.display({
         id: "actions",
@@ -90,12 +110,12 @@ export default function HomePage() {
           const runId = info.row.original.run_id;
           return (
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <a href={`/runs/${encodeURIComponent(runId)}`} className="kpi-chip">
+              <Link href={`/runs/${encodeURIComponent(runId)}`} className="kpi-chip">
                 Inspect
-              </a>
-              <a href={`/compare?run_ids=${encodeURIComponent(runId)}`} className="kpi-chip">
+              </Link>
+              <Link href={`/compare?left_run_id=${encodeURIComponent(runId)}&mode=aligned`} className="kpi-chip">
                 Compare
-              </a>
+              </Link>
             </div>
           );
         },
@@ -111,29 +131,34 @@ export default function HomePage() {
     setQ(params.get("q") ?? "");
     setTool(params.get("tool") ?? "");
     setSource(params.get("source") ?? "all");
+    setAnswerAssessment(params.get("answer_assessment") ?? "all");
+    setAgentSignal(params.get("agent_signal") ?? "all");
     setStepType(params.get("step_type") ?? "all");
     setHasErrors(params.get("has_errors") ?? "all");
     setLabel(params.get("label") ?? "");
     setStartedAfter(params.get("started_after") ?? "");
     setStartedBefore(params.get("started_before") ?? "");
-    setSortBy(params.get("sort_by") ?? "started_at");
-    setSortDir((params.get("sort_dir") as "asc" | "desc") ?? "desc");
+    setSortBy(params.get("sort_by") ?? "run_id");
+    setSortDir((params.get("sort_dir") as "asc" | "desc") ?? "asc");
     setMinSteps(params.get("min_steps") ?? "");
     setMaxSteps(params.get("max_steps") ?? "");
     setMinErrorSteps(params.get("min_error_steps") ?? "");
     setMaxErrorSteps(params.get("max_error_steps") ?? "");
     const pageParam = Number(params.get("page") ?? "1");
     setPageIndex(Number.isFinite(pageParam) && pageParam > 0 ? pageParam - 1 : 0);
+    setFiltersInitialized(true);
   }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || !filtersInitialized) return;
     const params = new URLSearchParams();
     const entries: Record<string, string> = {
       outcome,
       q,
       tool,
       source,
+      answer_assessment: answerAssessment,
+      agent_signal: agentSignal,
       step_type: stepType,
       has_errors: hasErrors,
       label,
@@ -166,10 +191,13 @@ export default function HomePage() {
     sortBy,
     sortDir,
     source,
+    answerAssessment,
+    agentSignal,
     startedAfter,
     startedBefore,
     stepType,
     tool,
+    filtersInitialized,
   ]);
 
   useEffect(() => {
@@ -182,6 +210,8 @@ export default function HomePage() {
       q,
       tool,
       source,
+      answer_assessment: answerAssessment,
+      agent_signal: agentSignal,
       step_type: stepType,
       has_errors: hasErrors,
       label,
@@ -223,21 +253,26 @@ export default function HomePage() {
     pageIndex,
     q,
     source,
+    answerAssessment,
+    agentSignal,
     sortBy,
     sortDir,
     startedAfter,
     startedBefore,
     stepType,
     tool,
+    refreshKey,
   ]);
 
   useEffect(() => {
     let mounted = true;
-    fetchRuns({
+    fetchAllRuns({
       outcome,
       q,
       tool,
       source,
+      answer_assessment: answerAssessment,
+      agent_signal: agentSignal,
       step_type: stepType,
       has_errors: hasErrors,
       label,
@@ -249,8 +284,6 @@ export default function HomePage() {
       max_steps: parseOptionalNumber(maxSteps),
       min_error_steps: parseOptionalNumber(minErrorSteps),
       max_error_steps: parseOptionalNumber(maxErrorSteps),
-      limit: SUMMARY_LIMIT,
-      offset: 0,
     })
       .then((data) => {
         if (!mounted) return;
@@ -273,12 +306,15 @@ export default function HomePage() {
     outcome,
     q,
     source,
+    answerAssessment,
+    agentSignal,
     sortBy,
     sortDir,
     startedAfter,
     startedBefore,
     stepType,
     tool,
+    refreshKey,
   ]);
 
   useEffect(() => {
@@ -307,7 +343,8 @@ export default function HomePage() {
     return { success, fail, unknown };
   }, [summarySourceRows]);
 
-  const failureFamilies = useMemo(() => clusterRunsByFingerprint(summarySourceRows).slice(0, 4), [summarySourceRows]);
+  const allFailureFamilies = useMemo(() => clusterRunsByFingerprint(summarySourceRows), [summarySourceRows]);
+  const failureFamilies = allFailureFamilies;
 
   const trajectoryMoments = useMemo(() => {
     const maxStepsValue = Math.max(...summarySourceRows.map((row) => row.num_steps), 1);
@@ -328,10 +365,11 @@ export default function HomePage() {
 
   const drilldownLinks = useMemo(
     () => [
-      { label: "All failures with errors", href: "/?outcome=fail&has_errors=true" },
-      { label: "Runs with missing verification", href: "/?label=missing_verification" },
-      { label: "Retry-heavy failures", href: "/?outcome=fail&label=repeated_retry" },
-      { label: "Tool misuse cohort", href: "/?label=tool_misuse" },
+      { label: "Reference differences", outcome: "all", hasErrors: "all", failureLabel: "", answerAssessment: "reference_differs" },
+      { label: "All failures with errors", outcome: "fail", hasErrors: "true", failureLabel: "", answerAssessment: "all" },
+      { label: "HTTP server errors", outcome: "fail", hasErrors: "all", failureLabel: "http_server_error", answerAssessment: "all" },
+      { label: "Tool input errors", outcome: "fail", hasErrors: "all", failureLabel: "tool_input_error", answerAssessment: "all" },
+      { label: "Rate-limited runs", outcome: "fail", hasErrors: "all", failureLabel: "rate_limited", answerAssessment: "all" },
     ],
     [],
   );
@@ -341,18 +379,27 @@ export default function HomePage() {
     setQ("");
     setTool("");
     setSource("all");
+    setAnswerAssessment("all");
     setStepType("all");
     setHasErrors("all");
     setLabel("");
     setStartedAfter("");
     setStartedBefore("");
-    setSortBy("started_at");
-    setSortDir("desc");
+    setSortBy("run_id");
+    setSortDir("asc");
     setMinSteps("");
     setMaxSteps("");
     setMinErrorSteps("");
     setMaxErrorSteps("");
     setPageIndex(0);
+  };
+
+  const applyDrilldown = (item: (typeof drilldownLinks)[number]) => {
+    clearFilters();
+    setOutcome(item.outcome);
+    setHasErrors(item.hasErrors);
+    setLabel(item.failureLabel);
+    setAnswerAssessment(item.answerAssessment);
   };
 
   const outcomeChart = useMemo(() => {
@@ -389,7 +436,7 @@ export default function HomePage() {
             </div>
             <div className="hero-stat-card">
               <span className="hero-stat-label">Failure families</span>
-              <strong className="hero-stat-value">{failureFamilies.length}</strong>
+              <strong className="hero-stat-value">{allFailureFamilies.length}</strong>
             </div>
             <div className="hero-stat-card">
               <span className="hero-stat-label">Earliest first error</span>
@@ -398,6 +445,7 @@ export default function HomePage() {
           </div>
         </div>
         <div className="hero-actions">
+          <button onClick={() => setRefreshKey((value) => value + 1)}>Refresh data</button>
           <button className="btn-primary" onClick={shareCurrentView}>Share current view</button>
           <Link href="/analytics" className="kpi-chip">Open fleet analytics</Link>
           <Link href="/case-studies" className="kpi-chip">Open evidence bundles</Link>
@@ -414,17 +462,17 @@ export default function HomePage() {
       </div>
 
       <div className="dashboard-feature-grid" style={{ marginBottom: 16 }}>
-        <section className="panel" style={{ padding: 16 }}>
-          <div className="section-caption">
-            <div>
-              <span className="section-kicker">Cluster View</span>
-              <h2 className="section-title">Failure Families</h2>
-            </div>
-            <span className="subtle">Grouped by outcome, category, and footprint</span>
-          </div>
-          <div style={{ display: "grid", gap: 10 }}>
+        <details className="panel" style={{ padding: 16 }}>
+          <summary style={{ cursor: "pointer" }}>
+            <span className="section-kicker">Cluster View</span>
+            <span className="section-title" style={{ display: "block", marginTop: 4 }}>
+              Failure Families ({allFailureFamilies.length})
+            </span>
+            <span className="subtle">Open to inspect agent failure mechanisms</span>
+          </summary>
+          <div style={{ display: "grid", gap: 10, marginTop: 16 }}>
             {failureFamilies.map((family) => (
-              <a key={family.key} href={`/runs/${encodeURIComponent(family.sampleRunId)}`} className="family-card family-card-featured">
+              <Link key={family.key} href={`/runs/${encodeURIComponent(family.sampleRunId)}`} className="family-card family-card-featured">
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                   <strong>{family.failureCategory}</strong>
                   <span className="pill" style={{ background: family.outcome === "fail" ? "#fee2e2" : "#dcfce7" }}>
@@ -436,10 +484,10 @@ export default function HomePage() {
                 <div className="micro-bar-track" style={{ marginTop: 8 }}>
                   <div className="micro-bar-fill" style={{ width: `${clampPercent(family.count, Math.max(failureFamilies[0]?.count ?? 1, 1))}%` }} />
                 </div>
-              </a>
+              </Link>
             ))}
           </div>
-        </section>
+        </details>
 
         <section className="panel" style={{ padding: 16 }}>
           <div className="section-caption">
@@ -466,7 +514,7 @@ export default function HomePage() {
           <p className="subtle">Where failure first shows up relative to trajectory length.</p>
           <div style={{ display: "grid", gap: 10 }}>
             {trajectoryMoments.map((row) => (
-              <a key={row.run_id} href={`/runs/${encodeURIComponent(row.run_id)}`} className="trajectory-row trajectory-row-featured">
+              <Link key={row.run_id} href={`/runs/${encodeURIComponent(row.run_id)}`} className="trajectory-row trajectory-row-featured">
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                   <strong>{row.run_id.slice(0, 16)}</strong>
                   <span className="subtle">
@@ -483,7 +531,7 @@ export default function HomePage() {
                   ) : null}
                 </div>
                 <div className="subtle">{row.failure_category ?? row.run_type ?? "untyped"}</div>
-              </a>
+              </Link>
             ))}
           </div>
         </section>
@@ -524,9 +572,29 @@ export default function HomePage() {
               Source
               <select value={source} onChange={(e) => setSource(e.target.value)} style={{ width: "100%" }}>
                 <option value="all">all</option>
+                <option value="decision_explorer">decision_explorer</option>
                 <option value="openclaw_real">openclaw_real</option>
                 <option value="canonical_synthetic">canonical_synthetic</option>
                 <option value="legacy">legacy</option>
+              </select>
+            </label>
+            <label>
+              Answer assessment
+              <select value={answerAssessment} onChange={(e) => { setAnswerAssessment(e.target.value); setPageIndex(0); }} style={{ width: "100%" }}>
+                <option value="all">all</option>
+                <option value="matches_reference">matches reference</option>
+                <option value="reference_differs">reference differs</option>
+                <option value="not_evaluated">not evaluated</option>
+              </select>
+            </label>
+            <label>
+              Agent reasoning signal
+              <select value={agentSignal} onChange={(e) => { setAgentSignal(e.target.value); setPageIndex(0); }} style={{ width: "100%" }}>
+                <option value="all">all</option>
+                <option value="agent_disagreement">agent disagreement</option>
+                <option value="evidence_warning">evidence warning</option>
+                <option value="repeated_verification">repeated verification</option>
+                <option value="human_review_requested">human review requested</option>
               </select>
             </label>
             <label>
@@ -618,9 +686,14 @@ export default function HomePage() {
         </div>
         <div className="kpi-row" style={{ marginBottom: 0 }}>
           {drilldownLinks.map((item) => (
-            <a key={item.label} href={item.href} className="kpi-chip">
+            <button
+              type="button"
+              key={item.label}
+              className="kpi-chip"
+              onClick={() => applyDrilldown(item)}
+            >
               {item.label}
-            </a>
+            </button>
           ))}
         </div>
       </section>
@@ -674,7 +747,7 @@ export default function HomePage() {
                           <div style={{ display: "grid", gap: 4 }}>
                             <span className="table-text-compact">{flexRender(cell.column.columnDef.cell, cell.getContext())}</span>
                             <div className="subtle">
-                              {run.failure_category ?? run.run_type ?? "untyped"} | first error: {run.first_error_step ?? "none"}
+                              {run.run_type ?? "untyped"} | first error: {run.first_error_step ?? "none"}
                             </div>
                           </div>
                         ) : (

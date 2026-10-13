@@ -122,21 +122,35 @@ def infer_display_step_type(raw_step_type: str, text: str | None, tool_name: str
 
 def get_run_stats_source_sql(db: duckdb.DuckDBPyConnection) -> str:
     if table_exists(db, "run_stats"):
+        stats_columns = get_table_columns(db, "run_stats")
+        orchestrator_expr = "coalesce(distinct_orchestrators, 0)" if "distinct_orchestrators" in stats_columns else "0"
         return """
             SELECT
                 run_id,
                 coalesce(error_steps, 0) AS error_steps,
                 coalesce(tool_call_steps, 0) AS tool_call_steps,
                 coalesce(distinct_tools, 0) AS distinct_tools,
+                coalesce(distinct_agents, 0) AS distinct_agents,
+                {orchestrator_expr} AS distinct_orchestrators,
                 first_error_step
             FROM run_stats
-        """
+        """.format(orchestrator_expr=orchestrator_expr)
     return """
         SELECT
             run_id,
             sum(CASE WHEN error_flag THEN 1 ELSE 0 END) AS error_steps,
             sum(CASE WHEN step_type = 'tool_call' OR coalesce(tool_name, '') <> '' THEN 1 ELSE 0 END) AS tool_call_steps,
             count(DISTINCT nullif(tool_name, '')) AS distinct_tools,
+            count(DISTINCT CASE
+                WHEN lower(coalesce(agent_id, '')) NOT LIKE '%harness%'
+                 AND lower(coalesce(agent_id, '')) NOT LIKE '%orchestrator%'
+                THEN nullif(agent_id, '')
+            END) AS distinct_agents,
+            count(DISTINCT CASE
+                WHEN lower(coalesce(agent_id, '')) LIKE '%harness%'
+                  OR lower(coalesce(agent_id, '')) LIKE '%orchestrator%'
+                THEN nullif(agent_id, '')
+            END) AS distinct_orchestrators,
             min(CASE WHEN error_flag THEN step_idx ELSE NULL END) AS first_error_step
         FROM steps
         GROUP BY run_id
@@ -162,6 +176,8 @@ def fetch_runs(
     sort_dir: str,
     limit: int,
     offset: int,
+    answer_assessment: str | None = None,
+    agent_signal: str | None = None,
 ) -> tuple[int, list[dict[str, Any]]]:
     db = duckdb.connect(get_db_path(), read_only=True)
     try:
@@ -183,6 +199,37 @@ def fetch_runs(
         if source and source != "all" and "source" in runs_cols:
             where_parts.append("lower(coalesce(r.source, '')) = lower(?)")
             params.append(source)
+        if answer_assessment and answer_assessment != "all":
+            where_parts.append(
+                "lower(coalesce(json_extract_string(r.metadata, '$.answer_assessment'), 'not_evaluated')) = lower(?)"
+            )
+            params.append(answer_assessment)
+        signal_conditions = {
+            "agent_disagreement": (
+                "r.run_id IN (SELECT s.run_id FROM steps s "
+                "WHERE lower(coalesce(s.agent_id, '')) IN ('diagnostic_expert', 'pattern_agent', 'aggressive_agent') "
+                "AND lower(coalesce(s.inferred_intent, '')) LIKE '%pass 1%' "
+                "GROUP BY s.run_id HAVING count(DISTINCT lower(trim(coalesce(s.text, '')))) > 1)"
+            ),
+            "evidence_warning": (
+                "EXISTS (SELECT 1 FROM steps s WHERE s.run_id = r.run_id "
+                "AND lower(coalesce(s.inferred_intent, '')) = 'assess_evidence_sufficiency' "
+                "AND lower(trim(coalesce(s.text, ''))) <> 'sufficient')"
+            ),
+            "repeated_verification": (
+                "EXISTS (SELECT 1 FROM steps s WHERE s.run_id = r.run_id "
+                "AND lower(coalesce(s.agent_id, '')) = 'verification' "
+                "AND lower(coalesce(s.inferred_intent, '')) LIKE '%pass 2%')"
+            ),
+            "human_review_requested": (
+                "EXISTS (SELECT 1 FROM steps s WHERE s.run_id = r.run_id "
+                "AND upper(coalesce(s.inferred_intent, '')) = 'REQUIRES_HUMAN_REVIEW')"
+            ),
+        }
+        if agent_signal and agent_signal != "all":
+            condition = signal_conditions.get(agent_signal)
+            if condition:
+                where_parts.append(condition)
         if q:
             where_parts.append(
                 "("
@@ -282,13 +329,16 @@ def fetch_runs(
                 coalesce(rs.error_steps, 0),
                 coalesce(rs.tool_call_steps, 0),
                 coalesce(rs.distinct_tools, 0),
+                coalesce(rs.distinct_agents, 0),
+                coalesce(rs.distinct_orchestrators, 0),
                 rs.first_error_step,
                 {source_expr} AS source,
                 {dataset_name_expr} AS dataset_name,
                 {run_type_expr} AS run_type,
                 {failure_category_expr} AS failure_category,
                 {first_failure_event_expr} AS first_failure_event_id,
-                {root_cause_event_expr} AS root_cause_event_id
+                {root_cause_event_expr} AS root_cause_event_id,
+                r.metadata
             {from_clause}
             ORDER BY {order_clause}
             LIMIT ? OFFSET ?
@@ -298,8 +348,11 @@ def fetch_runs(
     finally:
         db.close()
 
-    items = [
-        {
+    items = []
+    for row in rows:
+        metadata = parse_json_value(row[19])
+        metadata = metadata if isinstance(metadata, dict) else {}
+        items.append({
             "run_id": row[0],
             "task_id": row[1],
             "scenario": row[2],
@@ -310,16 +363,21 @@ def fetch_runs(
             "error_steps": row[7],
             "tool_call_steps": row[8],
             "distinct_tools": row[9],
-            "first_error_step": row[10],
-            "source": row[11],
-            "dataset_name": row[12],
-            "run_type": row[13],
-            "failure_category": row[14],
-            "first_failure_event_id": row[15],
-            "root_cause_event_id": row[16],
-        }
-        for row in rows
-    ]
+            "distinct_agents": row[10],
+            "distinct_orchestrators": row[11],
+            "first_error_step": row[12],
+            "source": row[13],
+            "dataset_name": row[14],
+            "run_type": row[15],
+            "failure_category": row[16],
+            "first_failure_event_id": row[17],
+            "root_cause_event_id": row[18],
+            "answer_assessment": metadata.get("answer_assessment"),
+            "reference_label": metadata.get("reference_label"),
+            "review_requested": metadata.get("review_requested"),
+            "confidence": metadata.get("confidence"),
+            "reasoning_observations": metadata.get("reasoning_observations") or [],
+        })
     return total, items
 
 
@@ -348,6 +406,8 @@ def fetch_run_detail(run_id: str) -> dict[str, Any] | None:
                 coalesce(rs.error_steps, 0),
                 coalesce(rs.tool_call_steps, 0),
                 coalesce(rs.distinct_tools, 0),
+                coalesce(rs.distinct_agents, 0),
+                coalesce(rs.distinct_orchestrators, 0),
                 rs.first_error_step,
                 {source_expr},
                 {dataset_name_expr},
@@ -379,13 +439,15 @@ def fetch_run_detail(run_id: str) -> dict[str, Any] | None:
         "error_steps": row[8],
         "tool_call_steps": row[9],
         "distinct_tools": row[10],
-        "first_error_step": row[11],
-        "source": row[12],
-        "dataset_name": row[13],
-        "run_type": row[14],
-        "failure_category": row[15],
-        "first_failure_event_id": row[16],
-        "root_cause_event_id": row[17],
+        "distinct_agents": row[11],
+        "distinct_orchestrators": row[12],
+        "first_error_step": row[13],
+        "source": row[14],
+        "dataset_name": row[15],
+        "run_type": row[16],
+        "failure_category": row[17],
+        "first_failure_event_id": row[18],
+        "root_cause_event_id": row[19],
     }
 
 
@@ -446,6 +508,19 @@ def fetch_steps(
             """,
             params,
         ).fetchall()
+        recorded_details = {}
+        if table_exists(db, "raw_events"):
+            for event_id, payload in db.execute(
+                "SELECT event_id, payload FROM raw_events WHERE run_id = ?", [run_id]
+            ).fetchall():
+                parsed = parse_json_value(payload)
+                if isinstance(parsed, dict):
+                    recorded_details[event_id] = {
+                        key: parsed[key] for key in (
+                            "agent_report", "evidence", "derived_evidence", "review",
+                            "claim_validation", "raw_status", "supporting_evidence", "intended_next_action"
+                        ) if key in parsed
+                    }
     finally:
         db.close()
 
@@ -480,8 +555,30 @@ def fetch_steps(
                 "inferred_intent": row[19],
                 "intended_next_action": row[20],
                 "evidence_summary": row[21],
+                "source_details": recorded_details.get(row[9], {}),
             }
         )
+
+    evidence_by_id = {}
+    for details in recorded_details.values():
+        for record in (details.get("evidence") or []) + (details.get("derived_evidence") or []):
+            if isinstance(record, dict):
+                record_id = record.get("evidence_id") or record.get("derived_id")
+                if record_id:
+                    evidence_by_id[record_id] = record
+    for step in typed_rows:
+        details = step["source_details"]
+        citations = details.get("supporting_evidence") or []
+        attached = {
+            record.get("evidence_id") or record.get("derived_id")
+            for record in (details.get("evidence") or []) + (details.get("derived_evidence") or [])
+            if isinstance(record, dict)
+        }
+        details["resolved_evidence"] = [
+            evidence_by_id[citation] for citation in citations
+            if citation in evidence_by_id and citation not in attached
+        ]
+        details["missing_evidence_ids"] = [citation for citation in citations if citation not in evidence_by_id]
 
     normalized_step_type = (step_type or "").lower().strip()
     if normalized_step_type and normalized_step_type != "all":
@@ -668,7 +765,10 @@ def fetch_failure_summary(run_id: str) -> dict[str, Any] | None:
     annotations = fetch_annotations(run_id)
     _, error_steps = fetch_steps(run_id, error_only=True, limit=25, offset=0)
     if run["outcome"] == "success":
-        summary = "Run completed successfully. No primary failure path detected."
+        summary = "Execution completed successfully."
+        metadata = run.get("metadata") or {}
+        if isinstance(metadata, dict) and metadata.get("answer_assessment") == "reference_differs":
+            summary += " The produced answer differs from the benchmark reference; inspect the evidence and review decision."
     elif run.get("failure_category"):
         summary = f"Primary failure category: {run['failure_category']}."
     elif annotations:
@@ -736,11 +836,69 @@ def fetch_analytics_overview_cached() -> dict[str, Any]:
         ).fetchall()
         outcome_counts = {str(row[0]): int(row[1]) for row in outcome_rows}
 
-        label_rows = db.execute(
+        assessment_rows = db.execute(
+            """
+            SELECT
+                coalesce(json_extract_string(metadata, '$.answer_assessment'), 'not_evaluated') AS assessment,
+                count(*) AS run_count
+            FROM runs
+            GROUP BY assessment
+            ORDER BY run_count DESC, assessment ASC
+            """
+        ).fetchall()
+        assessment_counts = {str(row[0]): int(row[1]) for row in assessment_rows}
+
+        observation_rows = db.execute(
             """
             SELECT label, count(DISTINCT run_id) AS run_count
             FROM annotations
+            WHERE label_type = 'observation'
             GROUP BY label
+            ORDER BY run_count DESC, label ASC
+            """
+        ).fetchall()
+        reasoning_observations = [
+            {"label": str(row[0]), "run_count": int(row[1])} for row in observation_rows
+        ]
+
+        agent_signal_queries = {
+            "agent_disagreement": """
+                SELECT count(*) FROM (
+                    SELECT run_id FROM steps
+                    WHERE lower(coalesce(agent_id, '')) IN ('diagnostic_expert', 'pattern_agent', 'aggressive_agent')
+                      AND lower(coalesce(inferred_intent, '')) LIKE '%pass 1%'
+                    GROUP BY run_id
+                    HAVING count(DISTINCT lower(trim(coalesce(text, '')))) > 1
+                ) disagreements
+            """,
+            "evidence_warning": """
+                SELECT count(DISTINCT run_id) FROM steps
+                WHERE lower(coalesce(inferred_intent, '')) = 'assess_evidence_sufficiency'
+                  AND lower(trim(coalesce(text, ''))) <> 'sufficient'
+            """,
+            "repeated_verification": """
+                SELECT count(DISTINCT run_id) FROM steps
+                WHERE lower(coalesce(agent_id, '')) = 'verification'
+                  AND lower(coalesce(inferred_intent, '')) LIKE '%pass 2%'
+            """,
+            "human_review_requested": """
+                SELECT count(DISTINCT run_id) FROM steps
+                WHERE upper(coalesce(inferred_intent, '')) = 'REQUIRES_HUMAN_REVIEW'
+            """,
+        }
+        agent_reasoning_signals = [
+            {"label": label, "run_count": int(db.execute(query).fetchone()[0])}
+            for label, query in agent_signal_queries.items()
+        ]
+
+        label_rows = db.execute(
+            """
+            SELECT a.label, count(DISTINCT a.run_id) AS run_count
+            FROM annotations a
+            JOIN runs r ON r.run_id = a.run_id
+            WHERE r.outcome = 'fail'
+              AND a.label_type NOT IN ('assessment', 'observation')
+            GROUP BY a.label
             ORDER BY run_count DESC, label ASC
             LIMIT 12
             """
@@ -793,6 +951,9 @@ def fetch_analytics_overview_cached() -> dict[str, Any]:
         "total_runs": int(total_runs),
         "total_steps": int(total_steps),
         "outcome_counts": outcome_counts,
+        "assessment_counts": assessment_counts,
+        "reasoning_observations": reasoning_observations,
+        "agent_reasoning_signals": agent_reasoning_signals,
         "top_failure_labels": top_failure_labels,
         "first_failure_step_histogram": first_failure_step_histogram,
         "retry_prevalence": retry_prevalence,
@@ -817,6 +978,9 @@ def fetch_analytics_failure_labels_cached(limit: int = 50) -> list[dict[str, Any
                 count(*) AS annotation_count,
                 count(DISTINCT a.run_id) AS run_count
             FROM annotations a
+            JOIN runs r ON r.run_id = a.run_id
+            WHERE r.outcome = 'fail'
+              AND a.label_type NOT IN ('assessment', 'observation')
             GROUP BY a.label, a.label_type
             ORDER BY run_count DESC, annotation_count DESC, a.label ASC
             LIMIT ?

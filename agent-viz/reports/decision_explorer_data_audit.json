@@ -1,0 +1,24 @@
+{
+  "runs": 246,
+  "events": 3672,
+  "execution_errors": 0,
+  "assessments": {
+    "matches_reference": 232,
+    "reference_differs": 14
+  },
+  "agent_reports_verified_in_api": 1444,
+  "runs_missing_coordinator_report": 246,
+  "unresolved_citation_occurrences": {
+    "D-001": 201,
+    "D-002": 79,
+    "D-003": 29,
+    "D-004": 10,
+    "D-005": 10
+  },
+  "limitations": [
+    "Coordinator reports and derived evidence are absent from the existing export; future exporter fixes cannot recover past omitted data.",
+    "Timeline timestamps and agent reports are harness summaries, not native message or tool event logs.",
+    "Current data does not contain paired persona or parameter experiments."
+  ],
+  "citations_resolved_from_other_steps": 2179
+}

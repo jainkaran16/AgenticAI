@@ -38,6 +38,111 @@ RUN_TYPE_TO_LABELS: dict[str, list[str]] = {
     "retry_success": ["repeated_retry"],
 }
 
+# Domain-independent primary failure families. Data sources may supply one of the
+# aliases below, but Agent Viz stores one stable name so unrelated agent systems
+# can be compared in the same dashboard.
+FAILURE_FAMILY_TAXONOMY = {
+    "retrieval_miss",
+    "irrelevant_evidence",
+    "evidence_integration_failure",
+    "verification_missing",
+    "verification_ignored",
+    "missed_escalation",
+    "hallucinated_claim",
+    "tool_input_error",
+    "tool_execution_error",
+    "http_client_error",
+    "http_not_found",
+    "http_server_error",
+    "upstream_http_error",
+    "rate_limited",
+    "retry_loop",
+    "premature_termination",
+    "context_loss",
+    "agent_coordination_failure",
+    "policy_or_permission_block",
+    "timeout",
+    "unclassified_agent_failure",
+}
+
+FAILURE_FAMILY_ALIASES = {
+    "verification_failed_to_correct": "evidence_integration_failure",
+    "missing_verification": "verification_missing",
+    "missing_verification_step": "verification_missing",
+    "timeout_failure": "timeout",
+    "repeated_retry": "retry_loop",
+    "early_quit": "premature_termination",
+    "missing_tool": "tool_execution_error",
+    "wrong_tool_chosen": "tool_input_error",
+    "tool_misuse": "tool_input_error",
+    "web_fetch_failure": "upstream_http_error",
+    "unknown_failure_pattern": "unclassified_agent_failure",
+}
+
+
+def normalize_failure_family(value: str | None) -> str | None:
+    if not value:
+        return None
+    normalized = re.sub(r"[^a-z0-9]+", "_", value.strip().lower()).strip("_")
+    normalized = FAILURE_FAMILY_ALIASES.get(normalized, normalized)
+    return normalized if normalized in FAILURE_FAMILY_TAXONOMY else "unclassified_agent_failure"
+
+
+def infer_failure_family(
+    outcome: str,
+    steps: list["DerivedStep"],
+    provided: str | None = None,
+    *,
+    expected_verification: bool = False,
+) -> str | None:
+    """Choose a primary family from observable, domain-independent trace signals."""
+    if outcome != "fail":
+        return None
+    supplied = normalize_failure_family(provided)
+    if supplied and supplied != "unclassified_agent_failure":
+        return supplied
+
+    text = " ".join(
+        filter(
+            None,
+            (
+                " ".join(filter(None, (step.text, step.error_type, step.tool_input, step.tool_output, step.status)))
+                for step in steps
+            ),
+        )
+    ).lower()
+    error_steps = [step for step in steps if step.error_flag]
+
+    if any(token in text for token in ("permission denied", "unauthorized", "forbidden", "authentication", "not authorized")):
+        return "policy_or_permission_block"
+    if any(token in text for token in ("timed out", "timeout", "deadline exceeded")):
+        return "timeout"
+    if re.search(r"\b429\b", text) or "rate limit" in text:
+        return "rate_limited"
+    if re.search(r"\b404\b", text):
+        return "http_not_found"
+    if re.search(r"\b5\d\d\b", text):
+        return "http_server_error"
+    if re.search(r"\b4\d\d\b", text):
+        return "http_client_error"
+    if any(token in text for token in ("invalid argument", "invalid input", "schema validation", "malformed request")):
+        return "tool_input_error"
+    if any((step.retry_count or 0) > 0 for step in steps):
+        return "retry_loop"
+    if expected_verification and not any(step.event_type == "verification" for step in steps):
+        return "verification_missing"
+    if any(token in text for token in ("context window", "context lost", "forgot earlier", "missing context")):
+        return "context_loss"
+    if any(token in text for token in ("agent handoff", "coordination failure", "agent conflict", "delegate failed")):
+        return "agent_coordination_failure"
+    if error_steps:
+        return "tool_execution_error"
+    if len(steps) <= HEURISTIC_THRESHOLD_CONFIG["low_event_count_early_quit"] or not any(
+        step.event_type == "final_outcome" for step in steps
+    ):
+        return "premature_termination"
+    return supplied or "unclassified_agent_failure"
+
 
 @dataclass
 class RawEvent:
@@ -231,6 +336,15 @@ def parse_manifest(path: Path) -> dict[str, dict[str, Any]]:
 
 def is_event_level_row(row: dict[str, Any]) -> bool:
     return all(key in row for key in ("run_id", "event_id", "event_type", "payload"))
+
+
+def group_event_rows_by_run(rows: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """Keep canonical runs separate even when one JSONL file contains many runs."""
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        run_id = str(row["run_id"])
+        grouped.setdefault(run_id, []).append(row)
+    return list(grouped.values())
 
 
 def is_openclaw_session_rows(rows: list[dict[str, Any]]) -> bool:
@@ -724,6 +838,7 @@ def derive_from_openclaw_session_rows(
             has_missing_file=has_missing_file,
             has_auth_error=has_auth_error,
         )
+        failure_category = infer_failure_family(outcome, derived_steps, failure_category)
         first_error_step = next((step.step_idx for step in derived_steps if step.error_flag), None)
         first_failure_event_id = next((step.event_id for step in derived_steps if step.error_flag), None)
         root_cause_event_id = first_failure_event_id
@@ -777,6 +892,9 @@ def extract_event_type_to_step_type(event_type: str, tool_name: str | None) -> s
 
 def event_text_summary(event_type: str, payload: dict[str, Any] | None) -> str | None:
     payload = payload or {}
+    summary = shorten_text(payload.get("summary"))
+    if summary:
+        return summary
     if event_type == "belief_update":
         claims = payload.get("claims")
         if isinstance(claims, list) and claims:
@@ -858,21 +976,29 @@ def derive_from_event_rows(
 
     outcome = "unknown"
     failure_category: str | None = shorten_text(manifest_row.get("failure_category")) if manifest_row else None
+    predicted_label: str | None = None
+    final_payload: dict[str, Any] = {}
     for event in reversed(raw_events):
         if event.event_type == "final_outcome":
             payload = json.loads(event.payload or "{}")
             if isinstance(payload, dict):
+                final_payload = payload
                 raw_outcome = str(payload.get("outcome", "")).strip().lower()
                 if raw_outcome in {"success", "fail", "failure"}:
                     outcome = "success" if raw_outcome == "success" else "fail"
                 failure_category = shorten_text(payload.get("failure_category")) or failure_category
+                predicted_label = shorten_text(payload.get("predicted_label"))
             break
     if outcome not in OUTCOME_VALUES:
         outcome = "unknown"
 
+    parsed_payloads = [
+        json.loads(event.payload or "{}")
+        for event in raw_events
+    ]
     steps: list[DerivedStep] = []
     for idx, event in enumerate(raw_events):
-        payload_obj = json.loads(event.payload or "{}")
+        payload_obj = parsed_payloads[idx]
         tool_name = shorten_text(payload_obj.get("tool_name")) if isinstance(payload_obj, dict) else None
         tool_input = safe_json_dumps(payload_obj.get("input")) if isinstance(payload_obj, dict) and "input" in payload_obj else None
         tool_output = safe_json_dumps(payload_obj.get("output")) if isinstance(payload_obj, dict) and "output" in payload_obj else None
@@ -880,6 +1006,13 @@ def derive_from_event_rows(
         latency_ms = int(payload_obj["latency_ms"]) if isinstance(payload_obj, dict) and isinstance(payload_obj.get("latency_ms"), (int, float)) else None
         retry_count = int(payload_obj["retry_count"]) if isinstance(payload_obj, dict) and isinstance(payload_obj.get("retry_count"), (int, float)) else None
         intended_next_action = shorten_text(payload_obj.get("intended_next_action")) if isinstance(payload_obj, dict) else None
+        if not intended_next_action and idx + 1 < len(raw_events):
+            next_payload = parsed_payloads[idx + 1]
+            if isinstance(next_payload, dict):
+                intended_next_action = shorten_text(next_payload.get("action") or next_payload.get("summary"))
+            intended_next_action = intended_next_action or raw_events[idx + 1].event_type.replace("_", " ")
+        elif not intended_next_action and event.event_type == "final_outcome":
+            intended_next_action = "Run complete"
         supporting_evidence = payload_obj.get("supporting_evidence") if isinstance(payload_obj, dict) else None
         evidence_summary = (
             "; ".join(str(item) for item in supporting_evidence[:2])
@@ -888,9 +1021,15 @@ def derive_from_event_rows(
         )
         error_flag = (
             event.event_type in {"error_event"}
-            or (event.status or "").lower() in {"failure", "warning", "error", "timeout"}
+            or (event.status or "").lower() in {"failure", "failed", "error", "timeout"}
             or bool(error_type)
         )
+        if error_flag and not error_type:
+            error_type = (
+                shorten_text(payload_obj.get("error") or payload_obj.get("error_message"))
+                if isinstance(payload_obj, dict)
+                else None
+            ) or failure_category or "unclassified_execution_error"
         step_type = extract_event_type_to_step_type(event.event_type, tool_name)
 
         steps.append(
@@ -914,7 +1053,11 @@ def derive_from_event_rows(
                 causal_id=event.causal_id,
                 tags=event.tags,
                 status=event.status,
-                inferred_intent=shorten_text(payload_obj.get("trigger_source")) if isinstance(payload_obj, dict) else None,
+                inferred_intent=(
+                    shorten_text(payload_obj.get("action") or payload_obj.get("trigger_source"))
+                    if isinstance(payload_obj, dict)
+                    else None
+                ),
                 intended_next_action=intended_next_action,
                 evidence_summary=evidence_summary,
                 source_file=source_file,
@@ -927,8 +1070,24 @@ def derive_from_event_rows(
         elif steps and all((step.status or "").lower() in {"success", "ok", "completed"} for step in steps if step.status):
             outcome = "success"
 
+    expected_verification = False
+    if expected_workflow:
+        try:
+            workflow_obj = json.loads(expected_workflow)
+            expected_verification = isinstance(workflow_obj, dict) and bool(workflow_obj.get("expected_verification_step"))
+        except json.JSONDecodeError:
+            expected_verification = False
+    failure_category = infer_failure_family(
+        outcome,
+        steps,
+        failure_category,
+        expected_verification=expected_verification,
+    )
+
     source = "canonical_synthetic"
-    if any(
+    if any("decision_explorer" in (event.dataset_name or "").lower() for event in raw_events):
+        source = "decision_explorer"
+    elif any(
         "openclaw" in (event.source_file or "").lower()
         or "openclaw" in (event.dataset_name or "").lower()
         or "openclaw" in (event.tags or "").lower()
@@ -942,7 +1101,7 @@ def derive_from_event_rows(
         source=source,
         dataset_name=dataset_name,
         run_type=run_type,
-        task_id=run_type,
+        task_id=predicted_label or run_type,
         scenario=scenario,
         outcome=outcome,
         failure_category=failure_category,
@@ -959,6 +1118,22 @@ def derive_from_event_rows(
                 "schema_version": raw_events[0].schema_version,
                 "generator_version": raw_events[0].generator_version,
                 "generated_at": raw_events[0].generated_at,
+                "answer_assessment": final_payload.get("answer_assessment"),
+                "predicted_label": final_payload.get("predicted_label"),
+                "reference_label": final_payload.get("reference_label"),
+                "acceptable_labels": final_payload.get("acceptable_labels") or [],
+                "benchmark_case_id": final_payload.get("benchmark_case_id"),
+                "benchmark_category": final_payload.get("benchmark_category"),
+                "benchmark_source_type": final_payload.get("benchmark_source_type"),
+                "expected_ambiguity": final_payload.get("expected_ambiguity"),
+                "review_requested": final_payload.get("review_requested"),
+                "confidence": final_payload.get("confidence"),
+                "feedback_rounds": final_payload.get("feedback_rounds"),
+                "retrieval_hit_at5": final_payload.get("retrieval_hit_at5"),
+                "retrieval_precision_at5": final_payload.get("retrieval_precision_at5"),
+                "evidence_grounding": final_payload.get("evidence_grounding"),
+                "reasoning_observations": final_payload.get("reasoning_observations") or [],
+                "configuration": final_payload.get("configuration") or {},
             }
         )
         or "{}",
@@ -1011,6 +1186,41 @@ def build_labels_for_run(
             confidence=1.0,
             reason_payload={"source": "final_outcome_payload"},
             source="canonical_payload",
+        )
+
+    # Decision Explorer answer assessment is separate from execution outcome.
+    final_event = next((event for event in reversed(raw_events) if event.event_type == "final_outcome"), None)
+    final_payload: dict[str, Any] = {}
+    if final_event:
+        try:
+            parsed = json.loads(final_event.payload or "{}")
+            final_payload = parsed if isinstance(parsed, dict) else {}
+        except json.JSONDecodeError:
+            final_payload = {}
+    assessment = str(final_payload.get("answer_assessment") or "").strip()
+    if assessment in {"matches_reference", "reference_differs", "not_evaluated"}:
+        add_label(
+            assessment,
+            label_type="assessment",
+            confidence=1.0,
+            reason_payload={
+                "predicted_label": final_payload.get("predicted_label"),
+                "reference_label": final_payload.get("reference_label"),
+                "acceptable_labels": final_payload.get("acceptable_labels") or [],
+            },
+            event_id=final_event.event_id if final_event else None,
+            source="decision_explorer_benchmark",
+        )
+    for observation in final_payload.get("reasoning_observations") or []:
+        if not isinstance(observation, str) or not observation:
+            continue
+        add_label(
+            observation,
+            label_type="observation",
+            confidence=1.0,
+            reason_payload={"source": "final_outcome_payload"},
+            event_id=final_event.event_id if final_event else None,
+            source="decision_explorer_benchmark",
         )
 
     if run.run_type in RUN_TYPE_TO_LABELS:
@@ -1589,10 +1799,13 @@ def init_db(conn: duckdb.DuckDBPyConnection) -> None:
             error_steps INTEGER,
             tool_call_steps INTEGER,
             distinct_tools INTEGER,
+            distinct_agents INTEGER,
+            distinct_orchestrators INTEGER,
             first_error_step INTEGER
         )
         """
     )
+    conn.execute("ALTER TABLE run_stats ADD COLUMN IF NOT EXISTS distinct_orchestrators INTEGER")
 
     conn.execute("CREATE INDEX IF NOT EXISTS idx_raw_events_run_id ON raw_events(run_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_raw_events_event_type ON raw_events(event_type)")
@@ -1856,6 +2069,16 @@ def insert_all(
             sum(CASE WHEN error_flag THEN 1 ELSE 0 END) AS error_steps,
             sum(CASE WHEN step_type = 'tool_call' OR coalesce(tool_name, '') <> '' THEN 1 ELSE 0 END) AS tool_call_steps,
             count(DISTINCT nullif(tool_name, '')) AS distinct_tools,
+            count(DISTINCT CASE
+                WHEN lower(coalesce(agent_id, '')) NOT LIKE '%harness%'
+                 AND lower(coalesce(agent_id, '')) NOT LIKE '%orchestrator%'
+                THEN nullif(agent_id, '')
+            END) AS distinct_agents,
+            count(DISTINCT CASE
+                WHEN lower(coalesce(agent_id, '')) LIKE '%harness%'
+                  OR lower(coalesce(agent_id, '')) LIKE '%orchestrator%'
+                THEN nullif(agent_id, '')
+            END) AS distinct_orchestrators,
             min(CASE WHEN error_flag THEN step_idx ELSE NULL END) AS first_error_step
         FROM steps
         GROUP BY run_id
@@ -1964,16 +2187,17 @@ def ingest(args: argparse.Namespace) -> int:
         if not rows:
             continue
         if all(is_event_level_row(row) for row in rows):
-            run_id = str(rows[0]["run_id"])
-            manifest_row = manifest_by_run.get(run_id)
-            run, derived_steps, derived_raw_events, derived_annotations = derive_from_event_rows(
-                rows, str(file_path), manifest_row
-            )
-            runs.append(run)
-            steps.extend(derived_steps)
-            raw_events.extend(derived_raw_events)
-            annotations.extend(derived_annotations)
-            steps_by_run[run.run_id].extend(derived_steps)
+            for run_rows in group_event_rows_by_run(rows):
+                run_id = str(run_rows[0]["run_id"])
+                manifest_row = manifest_by_run.get(run_id)
+                run, derived_steps, derived_raw_events, derived_annotations = derive_from_event_rows(
+                    run_rows, str(file_path), manifest_row
+                )
+                runs.append(run)
+                steps.extend(derived_steps)
+                raw_events.extend(derived_raw_events)
+                annotations.extend(derived_annotations)
+                steps_by_run[run.run_id].extend(derived_steps)
             continue
 
         if is_openclaw_session_rows(rows):
@@ -2060,6 +2284,34 @@ def ingest(args: argparse.Namespace) -> int:
     steps = [step for step in steps if step.run_id in valid_run_ids]
     annotations = [ann for ann in annotations if ann.run_id in valid_run_ids]
     raw_events = [event for event in raw_events if event.run_id in valid_run_ids]
+
+    # Older/runtime-native sources do not always record an explicit next-action
+    # field. Derive it from the next observed event so the UI can describe the
+    # recorded trajectory without inventing an unobserved recovery plan.
+    retained_steps_by_run: dict[str, list[DerivedStep]] = defaultdict(list)
+    for step in steps:
+        retained_steps_by_run[step.run_id].append(step)
+    for run_steps in retained_steps_by_run.values():
+        run_steps.sort(key=lambda item: item.step_idx)
+        for index, step in enumerate(run_steps):
+            if step.intended_next_action:
+                continue
+            if index + 1 >= len(run_steps):
+                step.intended_next_action = "Run complete"
+                continue
+            following = run_steps[index + 1]
+            if following.tool_name:
+                step.intended_next_action = f"Use {following.tool_name}"
+            elif following.event_type == "assistant_message":
+                step.intended_next_action = "Produce assistant response"
+            elif following.event_type == "tool_result":
+                step.intended_next_action = "Process tool result"
+            elif following.event_type == "final_outcome":
+                step.intended_next_action = "Finalize run"
+            elif following.event_type == "verification":
+                step.intended_next_action = "Verify conclusion"
+            else:
+                step.intended_next_action = (following.step_type or following.event_type or "continue").replace("_", " ").capitalize()
 
     write_normalized_jsonl(args.normalized_out, runs, steps_by_run)
 
