@@ -166,6 +166,10 @@ The current dataset also includes a converted multi-agent payment incident trace
 planner, tool, recovery, research, verifier, and finalizer agents.
 Synthetic traces remain available as a fallback/dev dataset.
 
+Project 2 diagnostic executions can be exported and combined with the default
+traces using `scripts/integrate_project2.py`. See
+`docs/project2_integration.md` for the representative pilot workflow.
+
 ## Documentation
 - `docs/current_status.md`
 - `docs/project1_roadmap.md`

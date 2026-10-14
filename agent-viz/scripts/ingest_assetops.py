@@ -241,6 +241,13 @@ def parse_args() -> argparse.Namespace:
         help="Canonical raw run directory (OpenClaw session JSONL by default).",
     )
     parser.add_argument(
+        "--additional-raw-dir",
+        type=Path,
+        action="append",
+        default=[],
+        help="Additional canonical trace directory. Repeat to combine multiple projects in one database.",
+    )
+    parser.add_argument(
         "--manifest-file",
         type=Path,
         default=Path("data/manifests/all_runs_manifest.jsonl"),
@@ -1087,6 +1094,12 @@ def derive_from_event_rows(
     source = "canonical_synthetic"
     if any("decision_explorer" in (event.dataset_name or "").lower() for event in raw_events):
         source = "decision_explorer"
+    elif any(
+        "project2" in (event.dataset_name or "").lower()
+        or "industrial_diagnostic" in (event.tags or "").lower()
+        for event in raw_events
+    ):
+        source = "industrial_diagnostic"
     elif any(
         "openclaw" in (event.source_file or "").lower()
         or "openclaw" in (event.dataset_name or "").lower()
@@ -2154,6 +2167,9 @@ def ingest(args: argparse.Namespace) -> int:
                 break
 
     canonical_files = discover_trace_files(raw_dir)
+    for additional_raw_dir in args.additional_raw_dir:
+        canonical_files.extend(discover_trace_files(additional_raw_dir))
+    canonical_files = sorted(set(canonical_files), key=lambda path: str(path))
     legacy_files = discover_trace_files(args.legacy_dir) if args.include_legacy else []
 
     if not canonical_files and not legacy_files:
