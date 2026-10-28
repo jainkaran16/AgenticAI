@@ -24,6 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <div className="nav-cluster">
               <Link href="/" className="nav-link">Runs</Link>
               <Link href="/compare" className="nav-link">Compare</Link>
+              <Link href="/experiments/de_retrieval_sensitivity_conveyor_001" className="nav-link">Experiments</Link>
               <Link href="/analytics" className="nav-link">Analytics</Link>
               <Link href="/case-studies" className="nav-link">Case Studies</Link>
             </div>

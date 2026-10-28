@@ -1,0 +1,40 @@
+{
+  "experiment_id": "de_retrieval_sensitivity_conveyor_001",
+  "description": "Same industrial input across 50 unique retrieval configurations.",
+  "controlled_input": "Electric motor driving a conveyor belt in a manufacturing facility. Telemetry: temperature 82.5 °C, vibration 0.782, pressure 49.4 PSI, 2461 RPM, current 72.6 A, voltage 324.8 V, flow rate 92.1 L/min. Which failure is most probable and what should we do?",
+  "factors": {
+    "data_mode": [
+      "real",
+      "synthetic",
+      "combined"
+    ],
+    "top_k": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+    ]
+  },
+  "run_count": 50,
+  "event_count": 850,
+  "runs_file": "runs.jsonl",
+  "events_file": "events.jsonl",
+  "limitations": [
+    "Decision Explorer currently fixes agent personas in code.",
+    "No LLM key was configured, so model temperature is not an active factor.",
+    "The local run used the repository's supported deterministic hashing embedder fallback because the shipped FAISS indexes crash on this macOS environment."
+  ]
+}

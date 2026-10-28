@@ -295,7 +295,7 @@ export default function ComparePage() {
   };
 
   return (
-    <main className="container">
+    <main className="container compare-page">
       <div style={{ marginBottom: 12 }}>
         <Link href="/" style={{ textDecoration: "underline", color: "#334155" }}>Back to Run Explorer</Link>
       </div>
