@@ -224,3 +224,75 @@ export interface BenchmarkSubsetsResponse {
   total: number;
   items: BenchmarkSubsetRow[];
 }
+
+export interface ExperimentRun {
+  run_id: string;
+  run_number: number;
+  data_mode: string;
+  top_k: number;
+  answer: string;
+  confidence: number;
+  review_decision: string;
+  feedback_rounds: number;
+  latency_ms: number;
+  timeline_length: number;
+  evidence_counts: Record<string, number>;
+  hypothesis_scores: Array<{ label: string; score: number }>;
+}
+
+export interface ExperimentResponse {
+  experiment_id: string;
+  manifest: {
+    description: string;
+    controlled_input: string;
+    factors: Record<string, unknown>;
+    limitations: string[];
+  };
+  run_count: number;
+  answer_counts: Record<string, number>;
+  review_counts: Record<string, number>;
+  dominant_answer: string;
+  overall_stability: number;
+  mode_summaries: Array<{
+    data_mode: string;
+    run_count: number;
+    answer_counts: Record<string, number>;
+    dominant_answer: string;
+    answer_stability: number;
+    average_confidence: number;
+    human_review_count: number;
+    top_evidence_labels: Array<{ label: string; count: number }>;
+    representative_hypotheses: Array<{ label: string; score: number }>;
+    representative_run_id: string;
+  }>;
+  representative_run_ids: string[];
+  runs: ExperimentRun[];
+  step_divergence: Array<{
+    step_index: number;
+    stage: string;
+    action: string;
+    run_count: number;
+    changed_runs: number;
+    distinct_variants: number;
+    raw_distinct_variants: number;
+    answer_link_score: number;
+    answer_linked: boolean;
+    dominant_summary: string;
+    variants: Array<{ summary: string; count: number; modes: Record<string, number>; answers: Record<string, number> }>;
+  }>;
+  representative_traces: Array<{
+    run_id: string;
+    data_mode: string;
+    answer: string;
+    confidence: number;
+    steps: Array<{
+      step_index: number;
+      stage: string;
+      event_type: string;
+      action: string;
+      summary: string;
+      status: string;
+    }>;
+  }>;
+  findings: string[];
+}
