@@ -1,0 +1,28 @@
+{
+  "top_tools": [
+    {
+      "tool_name": "web_fetch",
+      "count": 144
+    },
+    {
+      "tool_name": "read",
+      "count": 46
+    },
+    {
+      "tool_name": "exec",
+      "count": 24
+    },
+    {
+      "tool_name": "update_plan",
+      "count": 12
+    },
+    {
+      "tool_name": "edit",
+      "count": 8
+    },
+    {
+      "tool_name": "process",
+      "count": 2
+    }
+  ]
+}

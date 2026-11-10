@@ -55,6 +55,7 @@ export default function HomePage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previewRunId, setPreviewRunId] = useState<string | null>(null);
 
   const columns = useMemo(
     () => [
@@ -421,9 +422,10 @@ export default function HomePage() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const firstVisibleRun = total === 0 ? 0 : pageIndex * PAGE_SIZE + 1;
   const lastVisibleRun = Math.min(total, pageIndex * PAGE_SIZE + rows.length);
+  const previewRun = rows.find((run) => run.run_id === previewRunId) ?? rows[0] ?? null;
 
   return (
-    <main className="container">
+    <main className="container home-visual-page">
       <section className="hero-panel">
         <div>
           <p className="eyebrow">Project 1</p>
@@ -460,6 +462,14 @@ export default function HomePage() {
         <span className="kpi-chip">cohort fail: <strong>{runSummary.fail}</strong></span>
         <span className="kpi-chip">cohort unknown: <strong>{runSummary.unknown}</strong></span>
       </div>
+
+      <section className="explorer-workspace panel" aria-label="Interactive run explorer">
+        <div className="section-caption"><div><span className="section-kicker">Quick scan</span><h2 className="section-title">Find a run worth inspecting</h2></div><span className="subtle">Select a row to preview its outcome and first issue.</span></div>
+        <div className="explorer-quick-filters"><input aria-label="Search runs" value={q} onChange={(event) => { setQ(event.target.value); setPageIndex(0); }} placeholder="Search scenario or run ID" /><select aria-label="Filter outcome" value={outcome} onChange={(event) => { setOutcome(event.target.value); setPageIndex(0); }}><option value="all">All outcomes</option><option value="success">Successful</option><option value="fail">Failed</option><option value="unknown">Unknown</option></select><select aria-label="Filter source" value={source} onChange={(event) => { setSource(event.target.value); setPageIndex(0); }}><option value="all">All sources</option><option value="decision_explorer">Decision Explorer</option><option value="openclaw_real">OpenClaw real</option><option value="canonical_synthetic">Synthetic</option><option value="industrial_diagnostic">Industrial diagnostic</option></select></div>
+        <div className="explorer-quick-layout"><div className="explorer-quick-list">{rows.slice(0, 8).map((run) => <button key={run.run_id} className={`explorer-quick-row explorer-outcome-${run.outcome}`} aria-pressed={previewRun?.run_id === run.run_id} onClick={() => setPreviewRunId(run.run_id)}><span className="explorer-quick-title"><strong>{run.scenario ?? run.task_id ?? run.run_id}</strong><em>{run.outcome === "fail" ? "× Failed" : run.outcome === "success" ? "✓ Completed" : "? Unknown"}</em></span><span className="explorer-quick-meta">{run.source?.replaceAll("_", " ") ?? "source unknown"} · {run.distinct_agents} agents · {run.num_steps} steps · {run.error_steps} errors</span><span className="explorer-quick-progress"><i style={{ width: `${run.first_error_step === null ? 100 : Math.min(100, 100 * run.first_error_step / Math.max(run.num_steps, 1))}%` }} /></span></button>)}{!loading && rows.length === 0 ? <p className="subtle">No runs match these filters.</p> : null}<div className="explorer-quick-pagination"><button disabled={pageIndex === 0 || loading} onClick={() => setPageIndex((current) => Math.max(0, current - 1))}>Previous</button><span>Page {pageIndex + 1} of {totalPages}</span><button disabled={pageIndex + 1 >= totalPages || loading} onClick={() => setPageIndex((current) => current + 1)}>Next</button></div></div><aside className="explorer-quick-preview">{previewRun ? <><span className="section-kicker">Selected run</span><h3>{previewRun.scenario ?? previewRun.task_id ?? previewRun.run_id}</h3><div className="explorer-preview-facts"><span>Execution: <strong>{previewRun.outcome}</strong></span><span>Answer: <strong>{previewRun.answer_assessment?.replaceAll("_", " ") ?? "not evaluated"}</strong></span><span>First error: <strong>{previewRun.first_error_step ?? "none recorded"}</strong></span><span>Source: <strong>{previewRun.source?.replaceAll("_", " ") ?? "unknown"}</strong></span></div><div className="explorer-preview-actions"><Link href={`/runs/${encodeURIComponent(previewRun.run_id)}`}>Inspect run</Link><Link href={`/compare?run_ids=${encodeURIComponent(previewRun.run_id)}`}>Compare run</Link></div><small>{previewRun.run_id}</small></> : <p>Select a run to preview it.</p>}</aside></div>
+      </section>
+
+      <details className="run-deep-dive explorer-deep-dive"><summary>Open fleet charts, advanced filters, and the full runs table</summary>
 
       <div className="dashboard-feature-grid" style={{ marginBottom: 16 }}>
         <details className="panel" style={{ padding: 16 }}>
@@ -769,6 +779,7 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+      </details>
     </main>
   );
 }

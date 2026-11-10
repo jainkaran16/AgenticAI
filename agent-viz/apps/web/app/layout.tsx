@@ -1,6 +1,8 @@
 import "./globals.css";
 import type { Metadata } from "next";
-import Link from "next/link";
+import NavLinks from "./components/NavLinks";
+import VersionSwitch from "./components/VersionSwitch";
+import BrandLink from "./components/BrandLink";
 
 export const metadata: Metadata = {
   title: "Agent Trajectory Visual Analytics",
@@ -16,18 +18,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <header className="app-header">
           <nav className="container app-nav">
             <div className="brand-wrap">
-              <Link href="/" className="brand">
-                Agent Viz
-              </Link>
+              <BrandLink />
               <span className="brand-badge">Trajectory Analytics</span>
             </div>
-            <div className="nav-cluster">
-              <Link href="/" className="nav-link">Runs</Link>
-              <Link href="/compare" className="nav-link">Compare</Link>
-              <Link href="/experiments/de_retrieval_sensitivity_conveyor_001" className="nav-link">Experiments</Link>
-              <Link href="/analytics" className="nav-link">Analytics</Link>
-              <Link href="/case-studies" className="nav-link">Case Studies</Link>
-            </div>
+            <NavLinks />
+            <VersionSwitch />
           </nav>
         </header>
         <div className="app-shell">{children}</div>

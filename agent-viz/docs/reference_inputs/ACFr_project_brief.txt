@@ -1,0 +1,349 @@
+AgentTrace
+The emergence of large language models capable of reliable in-context reasoning and tool use has
+accelerated the evolution of agentic AI into decentralized, multi-agent architectures for autonomous
+task execution [1]-[6]. While benchmarking and evaluation frameworks have accompanied this
+development [7]-[9], most rely on post-hoc logs or outcome-based metrics, providing limited visibility
+into evolving internal reasoning, cross-agent dependencies, and failure propagation during execution.
+Figure 1 illustrates the overall architecture of AgentTrace, including the runtime instrumentation layer,
+structured trace schema, and coordinated observability views available to the analyst through an
+integrated dashboard. By making internal AI reasoning state observable and analyzable at runtime,
+AgentTrace advances the foundations of agentic AI systems engineering, shifting analysis from post-hoc
+evaluation to structured, interpretable execution for reliable, safe, and trustworthy deployment of
+decentralized AI systems.
+Technical Approach
+A. Runtime Instrumentation Layer
+The Runtime Instrumentation Layer captures structured, execution-level artifacts from decentralized
+agents and transforms them into a unified trace schema for analysis and visualization. Rather than
+relying solely on raw logs, this layer treats key aspects of agent behavior as first-class runtime objects.
+Belief Objects (Epistemic State). At each decision point, agents emit structured representations of their
+operational commitments, including current claims, supporting evidence, uncertainty estimates, and
+intended next actions. These belief objects are derived from prompt context, tool outputs, and interagent messages, enabling explicit tracking of belief evolution over time.
+Tool Invocation Traces (Capability Layer). All tool and API calls are intercepted through lightweight
+Fig. 1.
+AgentTrace
+wrappers that record invocation parameters, outputs, latency, and
+failure
+events.overall
+These architecture.
+traces capture
+how agents rely on external resources and enable reconstruction of tool dependencies and performance
+characteristics. To account for asynchronous execution and variable latency, events are ordered using
+causal identifiers rather than relying solely on wall-clock timestamps.
+Communication Traces (Social Layer). Inter-agent messages are logged as structured events, including
+sender, receiver, message type, and causal linkage to prior actions. This supports reconstruction of
+coordination dynamics and message-driven belief updates.
+Error and Exception Events (Failure Layer). Tool failures, inconsistent outputs, and detected conflicts
+are recorded as explicit runtime events. These events serve as anchors for analyzing cascading failures
+and their downstream impact on agent reasoning.
+All events are emitted to a shared trace collector and correlated using run-level and causal identifiers.
+This enables reconstruction of cross-agent causal structure without relying solely on fine-grained wallclock synchronization. These trace data form the foundation for the interactive observability views.
+
+B. Visual Analytics Interface
+The Interactive Analysis Dashboard (bottom layer in Figure 1) translates structured runtime traces into
+coordinated views supporting real-time monitoring and post-run analysis. It is organized around four
+linked components derived directly from the trace schema: a Belief Object View, Tool Usage View,
+Communication Network View, and Error Analysis View. All views are synchronized through shared
+
+1
+
+temporal and causal identifiers, enabling analysts to move seamlessly across epistemic state, capability
+usage, coordination structure, and failure propagation.
+The Belief Object View represents structured belief objects as evolving entities, allowing inspection of
+claims, supporting evidence, uncertainty estimates, and intended actions at each decision point.
+Analysts can trace belief updates triggered by tool outputs or inter-agent messages, revealing
+divergence, convergence, and shifts in reasoning trajectories.
+The Tool Usage View summarizes invocation patterns, latency, and performance across agents, enabling
+reconstruction of capability dependencies and identification of bottlenecks or anomalous behavior. The
+Communication Network View reconstructs inter-agent message flows and coordination structure,
+clarifying how decisions propagate and where breakdowns occur. The Error Analysis View highlights
+failure events and expands their causal subtrees, supporting systematic tracing of cascading errors and
+downstream belief inconsistencies.
+Interactive diagnostic operations—including filtering by agent or tool, navigating execution timelines,
+expanding causal chains, and comparing alternative runs—transform runtime traces into actionable
+insight. Together, these coordinated views operationalize structured observability, enabling principled
+debugging, trust assessment, and design iteration in decentralized agentic systems.
+C. Evaluation Design
+The framework will be evaluated using two controlled multi-agent workflows designed to expose
+coordination complexity, tool dependencies, and failure propagation under reproducible conditions.
+Workflow 1: Coordinated Task Decomposition and Tool Execution. Multiple agents collaboratively
+solve a structured task requiring planning, delegation, and tool invocation (e.g., data retrieval, analysis,
+and synthesis). Controlled perturbations, including delayed tool responses, partial failures, and
+conflicting intermediate outputs, will be introduced to create coordination challenges and belief
+divergence.
+Workflow 2: Failure Injection and Cascading Error Analysis. A second scenario will intentionally
+introduce inconsistencies or erroneous tool outputs to study how failures propagate across agents and
+influence downstream belief updates and decisions. This setting allows controlled examination of causal
+chains and error amplification.
+These workflows can be instantiated using structured agent benchmarks (e.g., AssetOpsBench [7],
+FailureSensorIQ [8]) or equivalent internally constructed scenarios, enabling reproducible coordination
+patterns and controlled perturbation of tool outputs and failure modes.
+Evaluation will compare debugging and analysis performance using (1) conventional log-based
+inspection and (2) the AgentTrace observability interface. Developers and advanced graduate
+participants will perform controlled diagnostic tasks under both conditions in compliance with IRB
+requirements.
+Quantitative measures will include time-to-root-cause identification, accuracy of causal reconstruction,
+and completeness of identified coordination breakdowns. Qualitative measures will assess perceived
+clarity of reasoning trajectories and confidence in diagnosis. Together, these metrics will evaluate
+whether structured runtime observability improves systematic debugging, trust assessment, and design
+iteration in decentralized agentic systems.
+References
+
+2
+
+[1]
+
+[2]
+
+[3]
+[4]
+[5]
+[6]
+[7]
+
+[8]
+
+[9]
+
+Yao, S., Zhao, J., Yu, D., Du, N., Shafran, I., Narasimhan, K. R., & Cao, Y. (2022). React: Synergizing
+reasoning and acting in language models. International Conference on Learning Representations
+(ICLR).
+Shinn, N., Cassano, F., Gopinath, A., Narasimhan, K., & Yao, S. (2023). Reflexion: Language agents
+with verbal reinforcement learning. Advances in Neural Information Processing Systems
+(NeurIPS), 36, 8634-8652.
+Wang, G., Xie, Y., Jiang, Y., Mandlekar, A., Xiao, C., Zhu, Y., ... & Anandkumar, A. (2023). Voyager:
+An open-ended embodied agent with large language models. arXiv preprint arXiv:2305.16291.
+Wang, L., Ma, C., Feng, X., Zhang, Z., Yang, H., Zhang, J., ... & Wen, J. (2024). A survey on large
+language model based autonomous agents. Frontiers of Computer Science, 18(6), 186345.
+Plaat, A., van Duijn, M., Van Stein, N., Preuss, M., van der Putten, P., & Batenburg, K. J. (2025).
+Agentic large language models, a survey. Journal of Artificial Intelligence Research, 84.
+Sang, J., Xiao, J., Han, J., Chen, J., Chen, X., Wei, S., ... & Wang, Y. (2025). Beyond pipelines: A
+survey of the paradigm shift toward model-native agentic ai. arXiv preprint arXiv:2510.16720.
+Patel, D., Lin, S., Rayfield, J., Zhou, N., Vaculin, R., Martinez, N., ... & Kalagnanam, J. (2025).
+AssetOpsBench: Benchmarking AI Agents for Task Automation in Industrial Asset Operations and
+Maintenance. arXiv preprint arXiv:2506.03828.
+Constantinides, C., Patel, D., Lin, S., Guerrero, C., Patil, S. D., & Kalagnanam, J. (2025).
+FailureSensorIQ: A multi-choice QA dataset for understanding sensor relationships and failure
+modes. arXiv preprint arXiv:2506.03278.
+Mohammadi, M., Li, Y., Lo, J., & Yip, W. (2025). Evaluation and benchmarking of LLM agents: A
+survey. ACM SIGKDD Conference on Knowledge Discovery and Data Mining V. 2 (pp. 6129-6139).
+
+3
+
+Sandbox Environments
+1. AI Town (very easy to experiment with)
+This is probably the fastest way to start.
+
+
+GitHub: AI Town
+
+
+
+A virtual town where many LLM agents interact, talk, plan, and act.
+
+
+
+Inspired by the Generative Agents paper.
+
+
+
+Agents live in a world and generate behaviors like chatting, planning, or reacting to events.
+
+Why it's interesting for you:
+
+
+Many agents
+
+
+
+Message passing
+
+
+
+Memory and belief state
+
+
+
+Emergent coordination
+
+So you could directly test:
+
+
+belief evolution
+
+
+
+message dependencies
+
+
+
+failure propagation
+
+Exactly the things your proposal tracks.
+
+2. SimWorld (cutting-edge research simulator)
+This is one of the newest and most ambitious agent simulators.
+
+
+Unreal Engine–based world
+
+
+
+supports LLM and multimodal agents
+
+
+
+includes physical and social environments
+
+
+
+agents cooperate and compete in long-horizon tasks.
+
+Capabilities:
+
+
+multi-agent planning
+
+
+
+economic / task workflows
+
+
+
+environment state
+
+This would be fantastic for observability research.
+But it’s heavier to run.
+
+3. GEM — “OpenAI Gym for agentic LLMs”
+This is extremely relevant conceptually.
+4
+
+GEM provides:
+
+
+standardized environment interface
+
+
+
+multiple environments
+
+
+
+multi-agent execution
+
+
+
+benchmarking tools.
+
+Think of it as:
+OpenAI Gym
+but for
+LLM agents
+This would be perfect for:
+
+
+debugging experiments
+
+
+
+reproducible workflows
+
+
+
+evaluation comparisons
+
+4. MASS / Agent-based social simulation frameworks
+These are used for large-scale agent simulations.
+Example: MASS
+
+
+language-native social simulations
+
+
+
+agents reason in natural language
+
+
+
+environments run in structured rounds.
+
+These are useful if you want to study:
+
+
+belief propagation
+
+
+
+opinion dynamics
+
+
+
+coordination breakdown
+
+5. Traditional ABM platforms (surprisingly useful)
+Older platforms still work well for agent experiments:
+NetLogo
+Repast
+Repast is a widely used agent-based simulation toolkit with support for dynamic agents and runtime
+inspection.
+You could embed LLM agents inside them.
+Many researchers now combine:
+NetLogo environment
+5
+
++ LLM agents
++ tool APIs
+
+What would actually work best for your project
+For AgentTrace I would experiment with two layers:
+Small workflow simulators
+Example:
+Planner agent
+Research agent
+Tool agent
+Verifier agent
+Simulate:
+
+
+tool failures
+
+
+
+conflicting outputs
+
+
+
+delayed responses
+
+Perfect for your failure propagation study.
+
+Medium-scale social agents
+Example environments:
+
+
+AI Town
+
+
+
+AgentSociety
+
+
+
+MASS
+
+Simulate:
+
+
+coordination
+
+
+
+belief divergence
+
+
+
+communication cascades
+
+6
+
+

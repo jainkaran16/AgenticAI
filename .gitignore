@@ -18,8 +18,13 @@ out/
 dist/
 coverage/
 npm-debug.log*
+*.tsbuildinfo
 
 # Local editor/env files
 .env
 .env.*
 !.env.example
+
+# Local report server state
+agent-viz/docs/report_assets/*.pid
+agent-viz/docs/report_assets/*.log

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import RunVisualWorkspace from "../../components/RunVisualWorkspace";
 
 import {
   assignBenchmarkSubset,
@@ -537,6 +538,9 @@ export default function RunDetailPage({ params }: { params: { run_id: string } }
         </div>
       </section>
 
+      <RunVisualWorkspace run={run} steps={steps} />
+      <details className="run-deep-dive">
+        <summary>Open the full analysis, filters, evidence bundle, and review tools</summary>
       <section className="panel" style={{ padding: 16, marginBottom: 12 }}>
         <div style={{ color: "#334155", marginBottom: 10 }}>
           <strong>Task/Scenario:</strong> {run.scenario ?? "-"}
@@ -914,6 +918,7 @@ export default function RunDetailPage({ params }: { params: { run_id: string } }
           </section>
         </section>
       </div>
+      </details>
     </main>
   );
 }

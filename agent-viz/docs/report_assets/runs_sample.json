@@ -1,0 +1,39 @@
+{
+  "sample_runs": [
+    {
+      "run_id": "run_openclaw_ef4f56aa66f2",
+      "outcome": "success",
+      "num_steps": 2,
+      "failure_category": "(none)",
+      "started_at": "2026-04-30 23:08:02.222000"
+    },
+    {
+      "run_id": "run_openclaw_d74552bfc0d0",
+      "outcome": "fail",
+      "num_steps": 12,
+      "failure_category": "http_server_error",
+      "started_at": "2026-04-30 23:07:17.517000"
+    },
+    {
+      "run_id": "run_openclaw_18e7db5b0a19",
+      "outcome": "fail",
+      "num_steps": 13,
+      "failure_category": "upstream_http_error",
+      "started_at": "2026-04-30 23:07:00.824000"
+    },
+    {
+      "run_id": "run_openclaw_75c645558d25",
+      "outcome": "fail",
+      "num_steps": 19,
+      "failure_category": "http_server_error",
+      "started_at": "2026-04-30 23:06:12.140000"
+    },
+    {
+      "run_id": "run_openclaw_86e55e8563c7",
+      "outcome": "success",
+      "num_steps": 6,
+      "failure_category": "(none)",
+      "started_at": "2026-04-30 23:05:03.912000"
+    }
+  ]
+}

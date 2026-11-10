@@ -18,6 +18,11 @@ export default function CaseStudiesPage() {
   const [error, setError] = useState<string | null>(null);
   const [autoBuildResult, setAutoBuildResult] = useState<string>("");
   const [notice, setNotice] = useState("");
+  const [query, setQuery] = useState("");
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const filteredItems = items.filter((item) => `${item.title ?? ""} ${item.focus ?? ""} ${item.run_id}`.toLowerCase().includes(query.toLowerCase()));
+  const filteredBenchmarks = benchmarks.filter((row) => `${row.subset_name} ${row.rationale ?? ""} ${row.run_id}`.toLowerCase().includes(query.toLowerCase()));
+  const selectedItem = filteredItems.find((item) => item.run_id === selectedRunId) ?? filteredItems[0] ?? null;
 
   const load = async () => {
     setLoading(true);
@@ -77,6 +82,10 @@ export default function CaseStudiesPage() {
       {loading ? <p>Loading...</p> : null}
       {error ? <p style={{ color: "#b91c1c" }}>{error}</p> : null}
 
+      <section className="case-visual-workspace panel"><div className="section-caption"><div><span className="section-kicker">Evidence library</span><h2 className="section-title">Find a saved example</h2></div><span className="subtle">{filteredItems.length} case studies · {filteredBenchmarks.length} subset entries</span></div><input aria-label="Search case studies and subsets" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search title, focus, subset, or run ID" /><div className="case-visual-layout"><div className="case-visual-list">{filteredItems.map((item) => <button key={item.run_id} aria-pressed={selectedItem?.run_id === item.run_id} onClick={() => setSelectedRunId(item.run_id)}><strong>{item.title || item.run_id}</strong><span>{item.focus || "No focus recorded"} · {item.status}</span></button>)}{!loading && !filteredItems.length ? <p className="subtle">No saved cases match this search.</p> : null}</div><aside className="case-visual-preview">{selectedItem ? <><span className="section-kicker">Selected case</span><h3>{selectedItem.title || selectedItem.run_id}</h3><p>{selectedItem.focus || "No focus recorded"}</p><span className="subtle">Status: {selectedItem.status}</span><div className="explorer-preview-actions"><Link href={`/runs/${encodeURIComponent(selectedItem.run_id)}`}>Inspect run</Link><Link href={`/compare?run_ids=${encodeURIComponent(selectedItem.run_id)}`}>Compare run</Link></div><small>{selectedItem.run_id}</small></> : <p>Select a saved case to preview it.</p>}</aside></div></section>
+
+      <details className="run-deep-dive case-deep-dive"><summary>Open all case studies and benchmark subset details</summary>
+
       <div className="analytics-grid">
         <section className="panel" style={{ padding: 14 }}>
           <h2 style={{ marginTop: 0, fontSize: 18 }}>Saved Case Studies</h2>
@@ -84,7 +93,7 @@ export default function CaseStudiesPage() {
             {items.length === 0 ? (
               <div className="subtle">No case study runs marked yet.</div>
             ) : (
-              items.map((item) => (
+              filteredItems.map((item) => (
                 <div key={item.run_id} className="family-card">
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                     <div>
@@ -114,7 +123,7 @@ export default function CaseStudiesPage() {
           <h2 style={{ marginTop: 0, fontSize: 18 }}>Benchmark Subsets</h2>
           {autoBuildResult ? <pre className="code-panel">{autoBuildResult}</pre> : null}
           <div style={{ display: "grid", gap: 8 }}>
-            {benchmarks.map((row) => (
+            {filteredBenchmarks.map((row) => (
               <div key={`${row.subset_name}-${row.run_id}`} className="metric-card">
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                   <strong>{row.subset_name}</strong>
@@ -126,6 +135,7 @@ export default function CaseStudiesPage() {
           </div>
         </section>
       </div>
+      </details>
     </main>
   );
 }

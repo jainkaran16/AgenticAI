@@ -1,0 +1,30 @@
+[OK] Runs ingested: 47
+[OK] Raw events ingested: 359
+[OK] Derived steps ingested: 359
+[OK] Annotations ingested: 51
+[OK] Source counts:
+  - openclaw_real: 47
+[OK] Top tools:
+  - web_fetch: 144
+  - read: 46
+  - exec: 24
+  - update_plan: 12
+  - edit: 8
+  - process: 2
+[OK] Outcome counts:
+  - success: 38
+  - fail: 9
+  - unknown: 0
+[OK] Top labels:
+  - repeated_retry: 19
+  - partial_recovery: 10
+  - absent_reasoning_step: 9
+  - early_quit: 4
+  - http_server_error: 4
+  - tool_misuse: 1
+  - rate_limited: 1
+  - http_client_error: 1
+  - http_not_found: 1
+  - upstream_http_error: 1
+[OK] Normalized JSONL written to: data/normalized/traces.jsonl
+[OK] DuckDB path: db/traces.duckdb

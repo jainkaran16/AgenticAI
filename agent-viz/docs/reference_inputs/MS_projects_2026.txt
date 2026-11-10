@@ -1,0 +1,161 @@
+Advanced MS Projects (CSE 523/524) 2026 (Visual Analytics and Imaging Lab, Prof. Klaus Mueller)
+All projects are for teams of two MS students (except project 4 which will have multiple subprojects)
+and will be mentored by a PhD student and myself. There will be weekly project meetings to help
+students stay on track and get feedback on their progress. The goal of each project is to write a research
+paper and get it published in a credible conference or journal.
+Once you read through all descriptions, please fill this form to indicate the project(s) you are interested
+in.
+1. EIC-AIssist: Data-Driven AI Support for Editorial Workflow Management
+This project explores how AI and data-driven modeling can support Editors-in-Chief (EIC) and Associate
+Editors (AE) in managing the complex, time-critical workflows of academic peer review. Since privacy
+concerns prohibit the use of a real dataset, the first phase of the project will be to design a dataset that
+captures editorial timelines and reviewer behaviors, such as response latency, deadline adherence,
+review effort, and rating pattern, rather than focusing on review content itself. Building on this
+foundation, as phase two, the project will develop predictive and AI-assisted tools to identify
+bottlenecks, anticipate delays, recommend interventions (e.g., reminders or reviewer replacement), and
+summarize reviewer disagreement for editorial decision support. The emphasis is on modeling real
+institutional processes, designing explainable AI assistance, and evaluating how timely interventions can
+improve efficiency and fairness in scholarly publishing. Designing a purposeful visual dashboard will be
+helpful.
+Param Shah phshah@cs.stonybrook.edu
+Mithil Jayes Bavishi mbavishi@cs.stonybrook.edu
+Mentor: Anthony Ripa
+2. Efficient and Interpretable Subgroup Discovery at Scale for Public Health and Policy Data
+This project focuses on the design and implementation of an interactive subgroup discovery module for
+a public health policy exploration platform. The goal is to enable users—such as policy analysts and
+public health researchers—to discover interpretable subgroups of counties that exhibit systematically
+higher or lower public health outcomes (e.g., opioid mortality changes) under different legal and
+socioeconomic conditions. The project is about implementing a beam-search–based subgroup discovery
+algorithm that generates candidate patterns composed of a small number of conditions (1–3 variables).
+The project emphasizes balancing statistical rigor, computational efficiency, and interpretability, and
+includes integration into an existing web-based visual analytics system. Over two semesters, the project
+will entail (1) implementing and validating the core mining algorithm and statistical pipeline, and (2)
+extending it by designing various optimizations to enhance (1) computational efficiency and (2) accuracy
+in capturing the patterns in the data.
+Merul Paresh Shah mershah@cs.stonybrook.edu
+Ninad Govind Patil nipatil@cs.stonybrook.edu
+Xiaolin Liu xiaoliliu@cs.stonybrook.edu
+Mentor: Yanming Zhang
+3. Entity Analysis of Congressional Bills and Laws for Visualization
+This project aims to develop a system to analyze congressional bills and laws, using NLP and LLMs to
+extract key entities such as stakeholders, topics, and relations among them. The extracted data will be
+structured for visualization, enabling lawmakers to better understand and evaluate legislative content.
+1
+
+We already have an interactive visualization interface that assumes the entities and relations have
+already been extracted. We now want to take this to a point where an emerging bill is quickly analyzed
+such that busy congress lawmakers can “read” it fast.
+Sanika Hadap shadap@cs.stonybrook.edu
+Irvin Lin irvin.lin.1@stonybrook.edu
+4. Visual Analytics for Agentic AI Systems
+This project cluster explores how interactive visualization and human-centered analysis can make
+agentic AI systems more interpretable, debuggable, and trustworthy. In collaboration with IBM
+researchers, students will work with real agent trajectory logs to develop tools for understanding multistep reasoning, tool use, fast- and slow-thinking cycles, and multi-agent interactions. Individual projects
+may focus on trajectory and failure-mode analysis, world-model and causal visualization, human-in-theloop debugging interfaces, or persona-based agent testing. The emphasis is on helping humans
+understand and guide complex agentic workflows rather than treating agents as black boxes. Projects
+are well suited for students interested in AI systems, visual analytics, interpretability, and human-AI
+collaboration.
+Komalika Virendra Acharya kacharya@cs.stonybrook.edu
+Kevinkumar Chaudhari kechaudhari@cs.stonybrook.edu
+Smit Dhandhukia smit.d@stonybrook.edu
+Devika Vishnu dvishnu@cs.stonybrook.edu
+Karan Jain kajjain@cs.stonybrook.edu
+Rakshit Mangal ramangal@cs.stonybrook.edu
+Mentors: Yanming Zhang, Mithilesh Singh, Aishik Deb,
+Project 1: Visual Analytics for Agent Trajectories & Failure Modes (Rakshith, Karan, Aishik)
+Project 2: Visual Sensemaking of Multi-Agent Interaction & World-Model Divergence (Komalika, Devika,
+Mithilesh) send key
+Project 3: Human-Centered Testing of Agentic Systems via Personas & Intervention (Kevin, Smit, Yanming)
+send key
+
+5. Replicating Crowdsourcing Platforms with LLM-Based Persona Simulation
+Building on an existing Persona Designer Dashboard, developed in 2025 by a team of MS students, this
+project extends the system into a persona-driven simulation platform that replicates key functionalities
+of crowdsourcing services such as Amazon Mechanical Turk and Prolific. Instead of recruiting
+anonymous human participants, users define structured spectra of synthetic participants grounded in
+personality and socioeconomic traits, and deploy these personas to conduct behavioral experiments,
+run judgment and decision-making studies, test experimental manipulations and framings, probe
+perception and interpretation tasks, pretest survey instruments, and explore heterogeneous responses
+to policy-relevant scenarios. Responses are aggregated and analyzed using the same statistical
+techniques commonly applied to human crowdsourced data (e.g., means, conjoint effects, preference
+rankings), while retaining full transparency into respondent characteristics. This enables rapid, low-cost
+experimentation and systematic comparison between simulated and human crowds, supporting both
+methodological research and practical experimental design.
+Ashray Shetty asshetty@cs.stonybrook.edu
+Dharma Bagadia dhbagadia@cs.stonybrook.edu
+Krish Girish Sajnani krishgirish.sajnani@stonybrook.edu
+2
+
+Kelly Curtis kelly.curtis@stonybrook.edu (Friday)
+Mentor: Amit Das
+6. Personalized and Context-Aware Causal Networks with Large Language Models
+This project extends an existing project named “CausalChat, an interactive visual analytics system for
+constructing causal networks using large language models (LLMs)”, toward the development of
+personalized and context-aware causal models. Rather than producing a single global causal network,
+the project explores how causal structure can vary across individuals, groups, or contexts, resulting in
+families of causal models in which some subgraphs are shared while others are specific to particular
+personas or conditions. The task is to design mechanisms for incorporating personalization signals—such
+as demographic attributes, attitudinal profiles, or contextual assumptions—into the causal elicitation
+process, either as background knowledge or as explicit moderator variables. Leveraging the rich causal
+knowledge encoded in LLMs accessible via the ChatGPT API, the system will support interactive
+exploration of how causal relationships change under different assumptions, and visually distinguish
+stable causal cores from variable or context-dependent substructures. The project will (1) extend the
+CausalChat interaction and prompting framework to support personalized and conditional causal
+reasoning, and (2) develop visualization and comparison techniques for analyzing similarities and
+differences across resulting causal models.
+Madhura Chitale mchitale@cs.stonybrook.edu
+Maitreya Sanjay Vaghulade mvaghulade@cs.stonybrook.edu
+Anuj Sureshbhai Dakhara anujsureshbhai.dakhara@stonybrook.edu
+Ansh Saluja ansh.saluja@stonybrook.edu
+Arnav Hiteshbhai Desai arnavhiteshbha.desai@stonybrook.edu
+Mentor: Yanming Zhang, Rikathi Pal
+mchitale@cs.stonybrook.edu; mvaghulade@cs.stonybrook.edu ;
+anujsureshbhai.dakhara@stonybrook.edu
+7. Analysis of Policies and Laws on Socioeconomic Outcomes
+The task of this project is to do some correlation and causal analysis of the effects of abortion laws on
+socioeconomic outcomes.
+Ninad Nawrikar nnawrikar@cs.stonybrook.edu (UG)
+Qiyun Zhou qiyun.zhou@stonybrook.edu (UG)
+Yu Long Wang yulowang@cs.stonybrook.edu
+Yuganshu Jain yujain@cs.stonybrook.edu
+8. Visualizing How Stand-up Comedy Gets Refined
+Stand-up comedians rarely tell a joke just once. They test material across many performances, observe
+audience reactions, and iteratively refine timing, pauses, and structure. In this project, you will build a
+visual analytics system that makes this iterative refinement process visible.
+Using public stand-up comedy videos (e.g., “same joke, different crowd” clips), which you can get
+from youtube etc. you will extract transcripts and audience laughter signals to analyze how jokes evolve
+across performances. The goal is not to explain why jokes are funny, but to visualize when audiences
+react, how consistently, and how delivery changes over time.
+
+3
+
+The project will focus on:
+
+●
+●
+●
+●
+
+aligning transcripts, timing, and laughter events from video,
+designing interactive visualizations that compare repeated performances of the same joke,
+exploring how timing and delivery converge (or fail to) under noisy audience feedback,
+producing a research prototype that could eventually support comedians in refining their material.
+
+Skills involved: data processing, audio/video analysis, visualization design, interactive systems,
+exploratory statistics.
+Background: strong interest in visualization, HCI, data analysis, or creative applications of AI; no prior
+NLP or audio expertise required, good sense of humor is a plus
+
+Krishna Vijaykumar Laturiya klaturiya@cs.stonybrook.edu
+Adri Katyayan adkatyayan@cs.stonybrook.edu
+Mentors: Shahrar Fatemi
+9. Misinformation
+Venkata Sai Manoj Teja Patcha venkatasaiman.patcha@stonybrook.edu
+10. Addiction
+Aneesh Kasam saisrivatsaan.kasam@stonybrook.edu
+Visual Analytics Dashboard for Data Cleaning and Imputation
+Aitik Dandapat adandapat@cs.stonybrook.edu
+
+4
+
+

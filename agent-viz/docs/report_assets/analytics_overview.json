@@ -1,0 +1,27 @@
+{
+  "runs_count": 47,
+  "steps_count": 359,
+  "annotations_count": 51,
+  "outcome_counts": [
+    {
+      "outcome": "success",
+      "count": 38
+    },
+    {
+      "outcome": "fail",
+      "count": 9
+    }
+  ],
+  "source_counts": [
+    {
+      "source": "openclaw_real",
+      "count": 47
+    }
+  ],
+  "dataset_names": [
+    {
+      "dataset_name": "openclaw_session_traces_v1",
+      "count": 47
+    }
+  ]
+}

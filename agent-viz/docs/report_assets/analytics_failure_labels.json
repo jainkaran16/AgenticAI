@@ -1,0 +1,44 @@
+{
+  "top_labels": [
+    {
+      "label": "repeated_retry",
+      "count": 19
+    },
+    {
+      "label": "partial_recovery",
+      "count": 10
+    },
+    {
+      "label": "absent_reasoning_step",
+      "count": 9
+    },
+    {
+      "label": "http_server_error",
+      "count": 4
+    },
+    {
+      "label": "early_quit",
+      "count": 4
+    },
+    {
+      "label": "upstream_http_error",
+      "count": 1
+    },
+    {
+      "label": "tool_misuse",
+      "count": 1
+    },
+    {
+      "label": "rate_limited",
+      "count": 1
+    },
+    {
+      "label": "http_client_error",
+      "count": 1
+    },
+    {
+      "label": "http_not_found",
+      "count": 1
+    }
+  ]
+}

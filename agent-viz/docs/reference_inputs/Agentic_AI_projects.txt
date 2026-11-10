@@ -1,0 +1,151 @@
+Project 1: Visual Analytics for Agent Trajectories & Failure Modes
+(Making agent behavior legible to humans)
+Motivation
+Modern agentic AI systems generate long, multi-step execution traces involving reasoning, tool use, retries, reflections, and partial failures. While these trajectories are machine-readable and suitable for automated evaluation, they are extremely difficult for humans to inspect, compare, and reason about — especially at scale.
+IBM’s work already provides:
+	•	Rich execution traces
+	•	Failure annotations and taxonomies
+	•	Benchmarks such as AssetOpsBench
+What is missing is a human-centered visual layer that allows engineers and researchers to explore, diagnose, and understand these trajectories.
+Project Goal
+Design and implement an interactive visual analytics system that supports exploratory analysis of agent trajectories, with a focus on:
+	•	Identifying failure patterns
+	•	Understanding how and where failures emerge
+	•	Revealing gaps in search, reasoning, or tool use that are hard to detect from raw logs
+What to Build
+A visual dashboard that allows users to:
+	•	Navigate step-by-step agent trajectories (think–act–observe cycles)
+	•	Compare successful vs. failed runs
+	•	Highlight known failure categories (e.g., early quits, tool misuse, reasoning loops)
+	•	Detect “empty spaces” in execution (missed tools, unvisited states, absent reasoning steps)
+The emphasis is not on improving the agent, but on improving human understanding of agent behavior.
+Expected Outcome
+A working prototype that demonstrates how visual analytics can:
+	•	Accelerate debugging
+	•	Support post-hoc analysis
+	•	Complement automated failure detection with human insight
+Project 2: Visual Sensemaking of Multi-Agent Interaction & World-Model Divergence
+(Understanding coordination, expectations, and breakdowns)
+Motivation
+Multi-agent systems introduce new layers of complexity:
+	•	Agents operate with partial, implicit world models
+	•	They form expectations about other agents’ actions
+	•	Failures often arise from misaligned beliefs, stale context, or unmet assumptions
+IBM’s agent architectures already expose:
+	•	Inter-agent communication
+	•	Planning and orchestration
+	•	Coordination failures and emergent behaviors
+However, these dynamics remain opaque to human observers.
+Project Goal
+Create visual tools for exploring how multiple agents interact, focusing on:
+	•	What each agent expects to happen
+	•	What actually happens
+	•	Where and why divergence occurs
+This project treats the agent’s internal world model as something that must be externalized for human inspection.
+What to Build
+An interactive visualization that enables users to:
+	•	Compare agent expectations vs. observed outcomes over time
+	•	Trace dependencies and information flow between agents
+	•	Identify points of coordination failure or belief mismatch
+	•	Inspect uncertainty or ambiguity in agent decisions
+The system should help users answer questions like:
+Which agent believed what, when — and how did that belief influence downstream behavior?
+Expected Outcome
+A prototype that demonstrates how visual analytics can:
+	•	Make multi-agent coordination intelligible
+	•	Reveal hidden assumptions in agent workflows
+	•	Support diagnosis of complex, system-level failures
+Project 3: Human-Centered Testing of Agentic Systems via Personas & Intervention
+(Understanding behavioral variability, not persuasion)
+Motivation
+Agentic systems do not behave identically under different assumptions, constraints, or operational narratives. Small changes in prompts, priorities, or risk posture can lead to systematically different behaviors — yet these differences are hard to reason about without structured comparison tools.
+IBM’s benchmarks already show:
+	•	Scenario diversity
+	•	LLM variability
+	•	Failure sensitivity to context
+What’s missing is a human-centered testing interface that allows engineers to intentionally probe this variability.
+Project Goal
+Design an exploratory system that lets users:
+	•	Run the same agent pipeline under different persona-like operational assumptions
+	•	Compare resulting behaviors visually
+	•	Understand how and why behavior changes
+Personas here are treated as test conditions, not persuasive devices.
+What to Build
+A visual testing console that supports:
+	•	Defining multiple agent “profiles” (e.g., cautious, aggressive, resource-limited)
+	•	Running identical tasks across profiles
+	•	Visual comparison of trajectories, tool usage, and outcomes
+	•	Optional human-in-the-loop interventions (pause, inspect, annotate)
+The focus is on sensemaking, not control:
+How does the agent behave differently, and what does that tell us about robustness and design assumptions?
+Expected Outcome
+A prototype demonstrating how persona-based exploration can:
+	•	Support robustness testing
+	•	Reveal hidden sensitivities
+	•	Improve human trust through transparency
+Shared Mission
+All three projects share a single core idea: Agentic AI systems are only as usable as our ability to understand them.
+You will use existing agents or traces (AssetOpsBench, ReAct-style logs, or provided examples)
+	•	Represent trajectories as structured JSON
+	•	Your first milestone is a visualization, not a model
+	•	Ugly but working beats elegant but theoretical
+Data Sources
+Tier 1 (Best to start in Week 1): Public, Ready-to-Use Agent Traces
+AssetOpsBench
+→ Primary recommended source
+What it gives you
+	•	Hundreds of full agent execution traces
+	•	Single-agent and multi-agent scenarios
+	•	Tool calls, reasoning steps, failures
+	•	LLM-as-judge annotations
+	•	Explicit focus on observability and failure analysis
+Why it’s perfect
+	•	Already curated by IBM
+	•	No setup or API keys
+	•	Designed exactly for post-hoc analysis
+	•	Safe for collaboration and publication
+Best for
+	•	Project 1 (Trajectory & Failure-Mode Visualization)
+	•	Project 2 (Multi-Agent Interaction Visualization)
+How you should use it
+	•	Download a small subset (5–20 traces)
+	•	Parse into a simple JSON schema
+	•	Ignore performance scores — focus on behavior
+Tier 2: Failure-Centric Traces & Taxonomies
+MAST
+→ Conceptual + analytical grounding
+What it gives you
+	•	Labeled multi-agent failure modes
+	•	Human + LLM annotations
+	•	Clear failure categories (coordination, verification, drift)
+Why it’s useful
+	•	Not just data, but structure
+	•	Helps you reason about what to visualize
+Best for
+	•	Project 1 (failure overlays)
+	•	Project 2 (coordination breakdowns)
+How to use
+	•	Use failure labels as visual encodings
+	•	Do not re-label or retrain — just visualize
+Tier 3: Persona & Behavioral Variation Data
+FailureSensorIQ
+→ Structured behavioral variation
+What it gives you
+	•	Persona-conditioned question–answer behavior
+	•	Sensor ↔ failure reasoning
+	•	Variability across reasoning styles
+Why it’s useful
+	•	Clean entry point for persona-based analysis
+	•	No agent engineering required
+Best for
+	•	Project 3 (Persona-Based Testing)
+	•	Optional augmentation for Project 1
+Tier 4 (Optional, Controlled): Re-running Agents Yourself
+If you want to generate new traces (not required):
+ReAct-style agents (LangChain / LangGraph / CrewAI)
+	•	Run tiny tasks only
+	•	Log everything
+	•	No optimization or tuning
+But keep in mind:
+If you generate new traces, you must treat them as data, not as something to improve
+The focus of these projects is interpretability not new agent methods (IBM is good at that)..

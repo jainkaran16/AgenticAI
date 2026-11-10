@@ -136,7 +136,7 @@ export default function AnalyticsPage() {
   };
 
   return (
-    <main className="container">
+    <main className="container analytics-visual-page">
       <section className="hero-panel" style={{ marginBottom: 12 }}>
         <div>
           <p className="eyebrow">Fleet View</p>
@@ -151,6 +151,10 @@ export default function AnalyticsPage() {
 
       {loading ? <p>Loading analytics...</p> : null}
       {error ? <p style={{ color: "#b91c1c" }}>{error}</p> : null}
+
+      {!loading && !error && overview ? <section className="analytics-quick-workspace panel"><div className="section-caption"><div><span className="section-kicker">Interactive overview</span><h2 className="section-title">Choose an outcome to inspect its runs</h2></div><span className="subtle">{overview.total_runs} runs · click a segment to filter</span></div><div className="analytics-quick-outcomes">{outcomeSummary.map((item) => <button key={item.label} className={`analytics-quick-outcome analytics-quick-${item.label}`} aria-pressed={cohortFilter?.kind === "outcome" && cohortFilter.value === item.label} onClick={() => toggleCohortFilter({kind:"outcome",value:item.label})}><strong>{item.count}</strong><span>{item.label} runs</span><i style={{ width:`${100 * item.count / Math.max(overview.total_runs,1)}%` }} /></button>)}</div><div className="analytics-quick-context"><div><strong>{cohortFilter ? `${cohortFilter.kind.replaceAll("_"," ")}: ${normalizeLabel(cohortFilter.value)}` : "All runs"}</strong><p>{cohortFilter ? "Selected from the visualizations below. Open a run to inspect its agent trajectory." : "Select an outcome here or another signal in the detailed charts below."}</p>{cohortFilter ? <button onClick={() => setCohortFilter(null)}>Clear selection</button> : null}</div><div className="analytics-quick-runs">{(cohortFilter ? cohortRuns : allRuns).slice(0,5).map((run) => <Link key={run.run_id} href={`/runs/${encodeURIComponent(run.run_id)}`}><b>{run.scenario ?? run.task_id ?? run.run_id}</b><span>{run.outcome} · {run.num_steps} steps · {run.error_steps} errors</span></Link>)}</div></div></section> : null}
+
+      <details className="run-deep-dive analytics-deep-dive"><summary>Open all linked charts, failure patterns, tools, and cohort details</summary>
 
       {!loading && !error && overview ? (
         <>
@@ -551,6 +555,7 @@ export default function AnalyticsPage() {
           </section>
         </>
       ) : null}
+      </details>
     </main>
   );
 }

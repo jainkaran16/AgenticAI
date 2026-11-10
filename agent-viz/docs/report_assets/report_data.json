@@ -1,0 +1,183 @@
+{
+  "runs_count": 47,
+  "steps_count": 359,
+  "annotations_count": 51,
+  "outcome_counts": [
+    {
+      "outcome": "success",
+      "count": 38
+    },
+    {
+      "outcome": "fail",
+      "count": 9
+    }
+  ],
+  "top_tools": [
+    {
+      "tool_name": "web_fetch",
+      "count": 144
+    },
+    {
+      "tool_name": "read",
+      "count": 46
+    },
+    {
+      "tool_name": "exec",
+      "count": 24
+    },
+    {
+      "tool_name": "update_plan",
+      "count": 12
+    },
+    {
+      "tool_name": "edit",
+      "count": 8
+    },
+    {
+      "tool_name": "process",
+      "count": 2
+    }
+  ],
+  "top_labels": [
+    {
+      "label": "repeated_retry",
+      "count": 19
+    },
+    {
+      "label": "partial_recovery",
+      "count": 10
+    },
+    {
+      "label": "absent_reasoning_step",
+      "count": 9
+    },
+    {
+      "label": "http_server_error",
+      "count": 4
+    },
+    {
+      "label": "early_quit",
+      "count": 4
+    },
+    {
+      "label": "upstream_http_error",
+      "count": 1
+    },
+    {
+      "label": "tool_misuse",
+      "count": 1
+    },
+    {
+      "label": "rate_limited",
+      "count": 1
+    },
+    {
+      "label": "http_client_error",
+      "count": 1
+    },
+    {
+      "label": "http_not_found",
+      "count": 1
+    }
+  ],
+  "top_failure_categories": [
+    {
+      "failure_category": "(none)",
+      "count": 33
+    },
+    {
+      "failure_category": "partial_recovery",
+      "count": 5
+    },
+    {
+      "failure_category": "http_server_error",
+      "count": 4
+    },
+    {
+      "failure_category": "upstream_http_error",
+      "count": 1
+    },
+    {
+      "failure_category": "tool_misuse",
+      "count": 1
+    },
+    {
+      "failure_category": "http_client_error",
+      "count": 1
+    },
+    {
+      "failure_category": "http_not_found",
+      "count": 1
+    },
+    {
+      "failure_category": "rate_limited",
+      "count": 1
+    }
+  ],
+  "source_counts": [
+    {
+      "source": "openclaw_real",
+      "count": 47
+    }
+  ],
+  "dataset_names": [
+    {
+      "dataset_name": "openclaw_session_traces_v1",
+      "count": 47
+    }
+  ],
+  "sample_runs": [
+    {
+      "run_id": "run_openclaw_ef4f56aa66f2",
+      "outcome": "success",
+      "num_steps": 2,
+      "failure_category": "(none)",
+      "started_at": "2026-04-30 23:08:02.222000"
+    },
+    {
+      "run_id": "run_openclaw_d74552bfc0d0",
+      "outcome": "fail",
+      "num_steps": 12,
+      "failure_category": "http_server_error",
+      "started_at": "2026-04-30 23:07:17.517000"
+    },
+    {
+      "run_id": "run_openclaw_18e7db5b0a19",
+      "outcome": "fail",
+      "num_steps": 13,
+      "failure_category": "upstream_http_error",
+      "started_at": "2026-04-30 23:07:00.824000"
+    },
+    {
+      "run_id": "run_openclaw_75c645558d25",
+      "outcome": "fail",
+      "num_steps": 19,
+      "failure_category": "http_server_error",
+      "started_at": "2026-04-30 23:06:12.140000"
+    },
+    {
+      "run_id": "run_openclaw_86e55e8563c7",
+      "outcome": "success",
+      "num_steps": 6,
+      "failure_category": "(none)",
+      "started_at": "2026-04-30 23:05:03.912000"
+    }
+  ],
+  "sample_run_id": "run_openclaw_ef4f56aa66f2",
+  "sample_run_steps": [
+    {
+      "step_idx": 0,
+      "step_type": "thought",
+      "event_type": "user_message",
+      "tool_name": "(none)",
+      "error_flag": false
+    },
+    {
+      "step_idx": 1,
+      "step_type": "action",
+      "event_type": "assistant_message",
+      "tool_name": "(none)",
+      "error_flag": false
+    }
+  ]
+}
