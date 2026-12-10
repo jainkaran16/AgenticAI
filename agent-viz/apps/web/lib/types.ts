@@ -230,6 +230,10 @@ export interface ExperimentRun {
   run_number: number;
   data_mode: string;
   top_k: number;
+  sensor_name?: string | null;
+  sensor_value?: number | null;
+  sensor_unit?: string | null;
+  baseline_value?: number | null;
   answer: string;
   confidence: number;
   review_decision: string;
@@ -242,6 +246,7 @@ export interface ExperimentRun {
 
 export interface ExperimentResponse {
   experiment_id: string;
+  experiment_type: "retrieval_sensitivity" | "sensor_sensitivity" | string;
   manifest: {
     description: string;
     controlled_input: string;
@@ -265,6 +270,27 @@ export interface ExperimentResponse {
     representative_hypotheses: Array<{ label: string; score: number }>;
     representative_run_id: string;
   }>;
+  sensor_summaries: Array<{
+    sensor_name: string;
+    sensor_unit: string;
+    baseline_value: number;
+    run_count: number;
+    answer_counts: Record<string, number>;
+    transition_count: number;
+    transitions: Array<{
+      from_value: number;
+      to_value: number;
+      from_answer: string;
+      to_answer: string;
+    }>;
+    points: Array<{
+      run_id: string;
+      value: number;
+      answer: string;
+      confidence: number;
+      review_decision: string;
+    }>;
+  }>;
   representative_run_ids: string[];
   runs: ExperimentRun[];
   step_divergence: Array<{
@@ -283,6 +309,10 @@ export interface ExperimentResponse {
   representative_traces: Array<{
     run_id: string;
     data_mode: string;
+    sensor_name?: string | null;
+    sensor_value?: number | null;
+    sensor_unit?: string | null;
+    configuration_label: string;
     answer: string;
     confidence: number;
     steps: Array<{
@@ -295,4 +325,20 @@ export interface ExperimentResponse {
     }>;
   }>;
   findings: string[];
+}
+
+export interface ExperimentListItem {
+  experiment_id: string;
+  experiment_type?: string;
+  description: string;
+  run_count: number;
+  event_count?: number;
+  controlled_input: string;
+  factors: Record<string, unknown>;
+  limitations: string[];
+}
+
+export interface ExperimentsResponse {
+  total: number;
+  items: ExperimentListItem[];
 }

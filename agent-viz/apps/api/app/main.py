@@ -162,6 +162,7 @@ def get_experiment(experiment_id: str) -> dict[str, Any]:
     events = [json.loads(line) for line in events_path.read_text(encoding="utf-8").splitlines() if line.strip()] if events_path.exists() else []
     answer_counts = Counter(str(row.get("predicted_label") or "Unknown") for row in rows)
     review_counts = Counter(str(row.get("review_decision") or "Unknown") for row in rows)
+    experiment_type = str(manifest.get("experiment_type") or "retrieval_sensitivity")
     by_mode: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
         by_mode[str((row.get("configuration") or {}).get("data_mode") or "unknown")].append(row)
@@ -200,6 +201,10 @@ def get_experiment(experiment_id: str) -> dict[str, Any]:
             "run_number": row.get("run_number"),
             "data_mode": config.get("data_mode"),
             "top_k": config.get("top_k"),
+            "sensor_name": config.get("sensor_name"),
+            "sensor_value": config.get("sensor_value"),
+            "sensor_unit": config.get("sensor_unit"),
+            "baseline_value": config.get("baseline_value"),
             "answer": row.get("predicted_label"),
             "confidence": row.get("confidence"),
             "review_decision": row.get("review_decision"),
@@ -209,6 +214,38 @@ def get_experiment(experiment_id: str) -> dict[str, Any]:
             "evidence_counts": dict(evidence),
             "hypothesis_scores": (row.get("hypothesis_scores") or [])[:5],
         })
+
+    sensor_summaries = []
+    if experiment_type == "sensor_sensitivity":
+        by_sensor: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for row in compact_rows:
+            if row.get("sensor_name"):
+                by_sensor[str(row["sensor_name"])].append(row)
+        for sensor, group in by_sensor.items():
+            group.sort(key=lambda item: float(item.get("sensor_value") or 0))
+            transitions = []
+            for previous, current in zip(group, group[1:]):
+                if previous.get("answer") != current.get("answer"):
+                    transitions.append({
+                        "from_value": previous.get("sensor_value"),
+                        "to_value": current.get("sensor_value"),
+                        "from_answer": previous.get("answer"),
+                        "to_answer": current.get("answer"),
+                    })
+            sensor_summaries.append({
+                "sensor_name": sensor,
+                "sensor_unit": group[0].get("sensor_unit"),
+                "baseline_value": group[0].get("baseline_value"),
+                "run_count": len(group),
+                "answer_counts": dict(Counter(str(item.get("answer") or "Unknown") for item in group)),
+                "transition_count": len(transitions),
+                "transitions": transitions,
+                "points": [{
+                    "run_id": item.get("run_id"), "value": item.get("sensor_value"),
+                    "answer": item.get("answer"), "confidence": item.get("confidence"),
+                    "review_decision": item.get("review_decision"),
+                } for item in group],
+            })
 
     events_by_run: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for event in events:
@@ -256,6 +293,16 @@ def get_experiment(experiment_id: str) -> dict[str, Any]:
             "variants": variants,
         })
 
+    if experiment_type == "sensor_sensitivity":
+        representative_run_ids = []
+        seen_answers = set()
+        for row in compact_rows:
+            answer = row.get("answer")
+            if answer not in seen_answers:
+                representative_run_ids.append(str(row.get("run_id")))
+                seen_answers.add(answer)
+        representative_run_ids = representative_run_ids[:6]
+
     representative_traces = []
     run_lookup = {row.get("run_id"): row for row in compact_rows}
     for run_id in representative_run_ids:
@@ -263,6 +310,14 @@ def get_experiment(experiment_id: str) -> dict[str, Any]:
         representative_traces.append({
             "run_id": run_id,
             "data_mode": run.get("data_mode"),
+            "sensor_name": run.get("sensor_name"),
+            "sensor_value": run.get("sensor_value"),
+            "sensor_unit": run.get("sensor_unit"),
+            "configuration_label": (
+                f"{str(run.get('sensor_name')).replace('_', ' ')} {run.get('sensor_value'):g} {run.get('sensor_unit')}"
+                if run.get("sensor_name") and isinstance(run.get("sensor_value"), (int, float))
+                else str(run.get("data_mode") or "run")
+            ),
             "answer": run.get("answer"),
             "confidence": run.get("confidence"),
             "steps": [
@@ -281,6 +336,7 @@ def get_experiment(experiment_id: str) -> dict[str, Any]:
     dominant = answer_counts.most_common(1)[0] if answer_counts else ("Unknown", 0)
     return {
         "experiment_id": experiment_id,
+        "experiment_type": experiment_type,
         "manifest": manifest,
         "run_count": len(rows),
         "answer_counts": dict(answer_counts),
@@ -288,16 +344,28 @@ def get_experiment(experiment_id: str) -> dict[str, Any]:
         "dominant_answer": dominant[0],
         "overall_stability": round(dominant[1] / len(rows), 4) if rows else 0,
         "mode_summaries": mode_summaries,
+        "sensor_summaries": sensor_summaries,
         "representative_run_ids": representative_run_ids,
         "runs": compact_rows,
         "step_divergence": step_divergence,
         "representative_traces": representative_traces,
-        "findings": [
-            "Retrieval source changed the leading diagnosis: real-only runs selected Rotor Imbalance, while synthetic-only and combined runs selected Bearing Wear.",
-            "Changing top_k from 4 through 20 did not change the answer within any retrieval mode, so evidence quantity was not the driver in this experiment.",
-            "The label composition of retrieved evidence changed with data_mode and shifted the hypothesis ranking.",
-            "Every run requested human review because confidence and/or separation remained below the review gate.",
-        ],
+        "findings": (
+            [
+                f"{summary['sensor_name'].replace('_', ' ').title()} changed the diagnosis "
+                f"{summary['transition_count']} time(s) across the tested range."
+                for summary in sensor_summaries if summary["transition_count"]
+            ] + [
+                f"{summary['sensor_name'].replace('_', ' ').title()} did not change the diagnosis across the tested range."
+                for summary in sensor_summaries if not summary["transition_count"]
+            ]
+            if experiment_type == "sensor_sensitivity" else
+            [
+                "Retrieval source changed the leading diagnosis: real-only runs selected Rotor Imbalance, while synthetic-only and combined runs selected Bearing Wear.",
+                "Changing top_k from 4 through 20 did not change the answer within any retrieval mode, so evidence quantity was not the driver in this experiment.",
+                "The label composition of retrieved evidence changed with data_mode and shifted the hypothesis ranking.",
+                "Every run requested human review because confidence and/or separation remained below the review gate.",
+            ]
+        ),
     }
 
 

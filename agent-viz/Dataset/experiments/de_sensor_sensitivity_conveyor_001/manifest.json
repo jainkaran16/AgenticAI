@@ -1,0 +1,98 @@
+{
+  "experiment_id": "de_sensor_sensitivity_conveyor_001",
+  "experiment_type": "sensor_sensitivity",
+  "description": "One-sensor-at-a-time sensitivity analysis across 50 conveyor-motor runs.",
+  "controlled_input": "Same conveyor motor and question; one sensor changes per run while all other readings stay at the recorded baseline.",
+  "baseline_readings": {
+    "temperature": 65.0,
+    "vibration": 0.25,
+    "pressure": 50.0,
+    "rpm": 2400.0,
+    "current": 60.0,
+    "voltage": 330.0,
+    "flow_rate": 110.0
+  },
+  "factors": {
+    "temperature": [
+      50,
+      60,
+      70,
+      80,
+      90,
+      100,
+      110,
+      120
+    ],
+    "vibration": [
+      0.1,
+      0.2,
+      0.3,
+      0.4,
+      0.5,
+      0.6,
+      0.75,
+      0.9
+    ],
+    "pressure": [
+      25,
+      35,
+      45,
+      55,
+      65,
+      75,
+      85
+    ],
+    "rpm": [
+      1200,
+      1600,
+      2000,
+      2400,
+      2800,
+      3200,
+      3600
+    ],
+    "current": [
+      40,
+      50,
+      60,
+      70,
+      80,
+      90,
+      105
+    ],
+    "voltage": [
+      280,
+      300,
+      320,
+      340,
+      380,
+      420
+    ],
+    "flow_rate": [
+      50,
+      70,
+      90,
+      110,
+      130,
+      150,
+      170
+    ]
+  },
+  "held_constant": {
+    "dataset_type": "afrb",
+    "data_mode": "combined",
+    "top_k": 8,
+    "llm_mode": "deterministic",
+    "persona_set": "decision_explorer_default_six_agents"
+  },
+  "run_count": 50,
+  "event_count": 895,
+  "runs_file": "runs.jsonl",
+  "events_file": "events.jsonl",
+  "limitations": [
+    "Each run changes exactly one sensor, so the results show marginal sensitivity rather than multi-sensor interactions.",
+    "No external ground-truth diagnosis is assigned; output changes describe behavior, not correctness.",
+    "No LLM key was configured, so model temperature is not an active factor.",
+    "The hashing embedder fallback was held constant for every run."
+  ]
+}
